@@ -53,8 +53,8 @@ def borrow_off_range(s):
 
 def swapper_wrong_source(s):
     """The chunked uploader pointed at art that is not a declared borrow."""
-    return s.replace("\t#nsrc = VARPTR spr_hbod4(0)\n",
-                     "\t#nsrc = VARPTR spr_cart(0)\n", 1)
+    return s.replace("\t#nsrc = VARPTR spr_harry(0)\n\tGOSUB nes_swp16\n",
+                     "\t#nsrc = VARPTR spr_cart(0)\n\tGOSUB nes_swp16\n", 1)
 
 
 def font_over_store(s):

@@ -66,6 +66,9 @@ BORROWS = {
                                           "running body while he rides"),
     "spr_hstandl": (SPRITE_TABLE, 72, 16, "the same pose facing the other way"),
     "spr_hbod4":   (SPRITE_TABLE, 72, 16, "the run put back when he steps off"),
+    "spr_harry":   (SPRITE_TABLE, 72, 136, "its own home (the NES merge re-uploads parts) and the run put back on the NES, from "
+                                          "spr_harry so nes_chrq can merge the stripes "
+                                          "(128 bytes on) into the bodies"),
     "esc_phw0": (CHAR_TABLE, 110, 6, "west flight, animation phase 0"),
     "esc_phw1": (CHAR_TABLE, 110, 6, "west flight, animation phase 1"),
     "esc_phw2": (CHAR_TABLE, 110, 6, "west flight, animation phase 2"),
@@ -79,6 +82,11 @@ BORROWS = {
     "bulb_lit": (CHAR_TABLE, None, 1, "one marquee lamp, code chosen at run time"),
     "bulb_off": (CHAR_TABLE, None, 1, "the lamp before it, likewise"),
 }
+
+# Borrows whose label may write any SUB-range of its declared range: spr_harry is the
+# home of patterns 72..207, and the NES re-uploads its body blocks merged with their
+# stripes. (Every other borrow must match its range exactly.)
+SUBRANGE_OK = {"spr_harry"}
 
 # Variables used as a destination code, and the range they can take.
 VAR_RANGE = {"bcode": ("BULB0", 4)}
@@ -317,7 +325,9 @@ def main(path=None, quiet=False):
             btab, bbase, bcnt, why = BORROWS[label]
             if bbase is None:
                 continue                # code chosen at run time, range declared
-            if tab != btab or base != bbase or cnt != bcnt:
+            inside = (label in SUBRANGE_OK and bbase <= base
+                      and base + cnt <= bbase + bcnt)
+            if tab != btab or not (inside or (base == bbase and cnt == bcnt)):
                 bad.append("line %d: %s is a declared BORROW (%s) of %s %d..%d, "
                            "but this writes %s %d..%d. A borrow outside its "
                            "declared range is the overwrite this file is for."

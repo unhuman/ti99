@@ -337,6 +337,24 @@ grep -q "^nes_chrup:" "$ASM" || die "the CHR-RAM uploader did not make it into $
 # PLAY SIMPLE path jumps to nes_mus_simple (assets/nes_apu.asm) -- bass on the
 # triangle, melody on pulse 2, lent to an effect while one sounds.
 "$TRUNCPY" ../assets/musicown.py "$ASM" || die "NES in-round music hook failed"
+# THE RAINBOW SKY: a sprite-0 hit at line 31 lets the NMI rewrite the sky's
+# palette entries at the end of lines 31/39/42/47 (assets/nes_sky.asm). This
+# hooks the NMI and the title/game entry points, appends the shim and drops
+# runtime helpers nothing calls to make room -- see DESIGN.md "Final
+# split-prototype sky". It must run LAST: it anchors on text the patches above
+# produce, and it refuses to guess if any has moved.
+[ -f ../assets/nes_sky.asm ] || die "assets/nes_sky.asm is missing"
+if [ -z "$KK_NOSPLIT" ]; then
+    MSYS2_ARG_CONV_EXCL='*' "$TRUNCPY" -B ../assets/nes_skysplit.py "$ASM" "$ASM" \
+        || die "NES sky split hooks failed (the runtime changed?)"
+else
+    echo "KK_NOSPLIT: sky split NOT patched in (hardware bisect build)"
+    MSYS2_ARG_CONV_EXCL='*' "$TRUNCPY" -B ../assets/nes_skysplit.py --trim-only "$ASM" "$ASM" \
+        || die "NES helper trim failed (the runtime changed?)"
+fi
+# MAPPER 34 (BNROM) HEADER, for real hardware set up as that board: one 32 KB
+# bank, CHR-RAM, nothing to switch. See assets/nesheader.py.
+[ -n "$KK_MAPPER0" ] || MSYS2_ARG_CONV_EXCL='*' "$TRUNCPY" -B ../assets/nesheader.py patch "$ASM" "$ASM"     || die "NES header patch failed (CVBasic's header changed?)"
 
 echo "[2/2] gasm80 assemble   $ASM -> $ROM"
 rm -f "$ROM"
@@ -362,6 +380,7 @@ _sz=$(wc -c < "$ROM")
 
 echo
 "$TRUNCPY" ../assets/checknesstart.py || die "NES round-start conditions are not production defaults"
+[ -n "$KK_MAPPER0" ] || "$TRUNCPY" ../assets/nesheader.py check "$ROM" || die "the ROM is not a mapper-34 image -- run assets/nesheader.py"
 
 echo "ROM: $_sz bytes"
 echo "Build OK ->  $(pwd)/$ROM"

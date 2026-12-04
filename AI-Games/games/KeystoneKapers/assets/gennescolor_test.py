@@ -336,13 +336,18 @@ class ColourTest(unittest.TestCase):
         middle = tiles[art.CODES['SKY1']-96]
         bottom = tiles[art.CODES['SKY2']-96]
         cap = colour.detail_tiles()[-1]
-        self.assertEqual(cap[:4], [[1]*8]*4)
-        self.assertTrue(any(2 in row for row in cap[4:]))
-        self.assertTrue(any(2 in row for row in top[:4]))
-        self.assertEqual(middle[-1], [2]*8)
-        self.assertEqual(bottom[-1], [3]*8)
-        self.assertTrue(any(len(set(row)) == 2 for row in top+middle))
-        self.assertTrue(any(len(set(row)) == 2 for row in bottom))
+        # The rainbow: each tile row IS its slice of the per-line tables, so
+        # a line pattern edit and the palette stages it relies on (nes_sky.asm,
+        # DESIGN.md "Final split-prototype sky") are changed together.
+        want = lambda lines: [[v]*8 for v in lines]
+        self.assertEqual(cap, want(colour.SKY_LINES[0:8]))
+        self.assertEqual(top, want(colour.SKY_LINES[8:16]))
+        self.assertEqual(middle, want(colour.SKY_LINES[16:24]))
+        self.assertEqual(bottom, want(colour.SKY_LINES_LOW))
+        # Whole-line blends only: no row of open sky mixes colours across its
+        # width (the per-pixel dither was what read as noise on real video).
+        for tile in (cap, middle, bottom):
+            self.assertTrue(all(len(set(row)) == 1 for row in tile))
 
     def test_counter_and_structure_roles(self):
         ink = checkink.read_inkmap()

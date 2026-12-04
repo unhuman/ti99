@@ -299,3 +299,35 @@ Zero page `$28`-`$30` is unused by the NES runtime without bank switching,
 which gives a flag byte without spending game RAM. Patch the runtime from the
 game's build (`assets/musicown.py`), failing on changed anchor text, rather
 than editing the shared compiler.
+
+## Mid-frame palette split (Keystone Kapers sky, 2026-11-25)
+
+A sprite-0 hit lets the NMI rewrite palette entries mid-frame (colours per
+8-line band beyond the 4-colour limit). What bit, in order:
+- **The hit flag from LAST frame is still set when the NMI starts** (cleared only at
+  the pre-render line): polling it at once runs the splits in vblank and the picture
+  draws ~48 lines too high. Wait for it to clear first, and give up if the next vblank
+  bit appears (nothing opaque under the sprite while a screen is drawn).
+- **The trigger must be in hardware slot 0 without lowering any actor's priority.**
+  Start OAM DMA at a nonzero OAMADDR so an otherwise unused shadow slot lands in
+  slot 0 and the rest keep their relative order; direct $2004 writes or demoting
+  Kelly's hat each broke a sprite.
+- **Two $2006 writes restore v only for fine Y 0..3**, so a split can start only at lines
+  whose y mod 8 is 0-3; palette changes are timed by instruction count (A*8+21 cycles).
+- A band holds only the palette's colours (index 3 was the buildings' gold), so a
+  gradient is built from two colours per band and one band edge per change.
+- The ROM was full: the patch drops runtime helpers nothing calls.
+See `games/KeystoneKapers/DESIGN.md` "Mid-frame sky palette split".
+
+### Correction (2026-11-26): OAMADDR must be 0 at render start; iNES is not a reference
+
+The "start OAM DMA at a nonzero OAMADDR so a spare shadow slot lands in slot 0" trick above
+is WRONG on real hardware and in accurate emulators: with OAMADDR >= 8 when rendering begins
+the PPU copies the 8 bytes at `OAMADDR & $F8` over OAM[0..7], destroying the slot-0 trigger.
+Rotate through the DMA data if needed, but write `OAMADDR = 0` after the DMA. Also: the
+`$2006` writes of a mid-frame palette change must come AFTER dot 256 (the vertical increment)
+and the restore before dot 321, with the hit-poll jitter (~7 cycles) larger than the slack, so a
+split needs cycle-exact sync. **Use Mesen 2 (`--testrunner` + Lua), not iNES**, for anything
+timing-related; iNES shows a rainbow sky that real hardware cannot. Sprites: an NES sprite
+holds 3 colours (two bitplanes), so merge a TMS colour layer pair into one sprite
+(`nes_chrupm/nes_chrqm` in Keystone) to stay under 8 sprites per scanline.

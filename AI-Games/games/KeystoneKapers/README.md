@@ -247,8 +247,8 @@ The roof is **grey buildings against a sunset** -- light blue at the top, then m
 
 On NES, the artwork uses navy shelf frames, gold trim,
 coloured book spines and drawer handles, distinct from grey pillars. Edit the
-8x16 shelf module in `assets/nes-shelf.txt`. The skyline blends blue into pink
-and orange into gold with ordered dithering; buildings stay grey with gold
+8x16 shelf module in `assets/nes-shelf.txt`. The skyline is a rainbow: the NMI rewrites the sky palette mid-frame after a sprite-0 hit (`assets/nes_sky.asm`, `DESIGN.md` "Mid-frame sky palette split"): dark and medium blue, dark green, light green, a yellow line, then orange and gold, whole scan lines only (no dither;
+dither read as noise on real composite video); buildings stay grey with gold
 windows. Reserve hats remain black using the sprite palette, right-aligned with a
 two-character margin at the screen edge. Gameplay clears
 the title's SCORE/HI row and keeps the live score on the top HUD line.

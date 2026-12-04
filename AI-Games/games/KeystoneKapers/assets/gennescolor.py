@@ -88,21 +88,38 @@ def pack_tile(pixels):
             for plane in (0, 1) for row in pixels]
 
 
+# Sky paper down the three P1 sky tile rows (PPU rows 3-5), 24 scan lines:
+# 1 = blue, 2 = pink. The blend is WHOLE scan lines alternating, never a
+# pixel pattern: on composite video that reads as a smooth intermediate shade
+# where a per-pixel dither became colour noise (real NES-101, 2026-11-25).
+# THE SKY IS A RAINBOW, AND ITS PALETTE CHANGES MID-FRAME. Three 8-line bands
+# of P1 each hold two colours (1 and 2); a sprite-0 hit at line 31 lets the NMI
+# rewrite $3F05/$3F06 at the end of lines 31, 39, 42 and 47 (assets/nes_sky.asm,
+# patched in by build-nes.sh). This table says, per scan line, which of the two
+# the band's colours that line uses. Colours by line (DESIGN.md):
+#   24-31  dark blue / medium blue    32-39  medium blue / dark green
+#   40-42  dark green / light green   43-47  light green / yellow
+# Whole scan lines alternating, never a pixel pattern: per-pixel dither became
+# colour noise on a real NES-101 (2026-11-25).
+import os
+# KK_OLDSKY=1 (build-nes-series.sh only): the two-colour alternating sky that needs
+# no mid-frame palette writes -- blue/pink bands, orange/gold horizon.
+SKY_LINES = [int(c) for c in
+             ('111111211212122122122222' if os.environ.get('KK_OLDSKY')
+              else '111212221121222221211121')]
+assert len(SKY_LINES) == 24
+
+
+# The lower sky row is P2: 1 = orange, 3 = gold. Whole scan lines again, so
+# the horizon runs from gold at the top down into orange.
+SKY_LINES_LOW = [int(c) for c in
+                 ('11111111' if os.environ.get('KK_ORANGEHORIZON') else '11131333' if os.environ.get('KK_OLDSKY') else '33313111')]
+
+
 def sky_pixel(tile_row, x, y):
-    # The 4x4 ordered pattern adds intermediate blends without new palettes.
-    bayer = ((0, 8, 2, 10), (12, 4, 14, 6),
-             (3, 11, 1, 9), (15, 7, 13, 5))
-    if tile_row == -1:
-        # PPU row 3 lies between the HUD and buildings. Keep its upper
-        # half blue, then begin the pink blend halfway through the gap.
-        density = (0, 0, 0, 0, 1, 2, 3, 4)[y]
-        return 2 if bayer[y & 3][x & 3] < density else 1
     if tile_row < 2:
-        row = tile_row*8+y
-        density = (4, 6, 8, 8, 10, 10, 12, 12, 12, 14, 14, 16, 16, 16, 16, 16)[row]
-        return 2 if bayer[y & 3][x & 3] < density else 1
-    density = (0, 2, 4, 6, 10, 12, 14, 16)[y]
-    return 3 if bayer[y & 3][x & 3] < density else 1
+        return SKY_LINES[(tile_row+1)*8+y]
+    return SKY_LINES_LOW[y]
 
 
 def store_pixels():
@@ -130,6 +147,9 @@ def store_pixels():
                     # Only sky PAPER changes. Keep silhouettes and windows.
                     if original[y] & 15 != art.GRAY and not bits[y] & (128 >> x):
                         pixels[y][x] = sky_pixel(SKY_ROWS[name], x, y)
+                    elif os.environ.get('KK_NOWINDOWS') and bits[y] & (128 >> x):
+                        # hardware test only: no window pixels, the building colour instead
+                        pixels[y][x] = ink[rows[y] & 15]
         result.append(pixels)
     return result
 

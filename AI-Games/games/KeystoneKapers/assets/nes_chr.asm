@@ -179,6 +179,17 @@ nes_chrraw_next:
 ; Inputs: as nes_chrup, plus #nesb.
 ; ---------------------------------------------------------------------------
 nes_chrq:
+	SEC			; a queued upload of Harry's running bodies (the escalator
+	LDA cvb_#NSRC		; dismount) is the MERGED kind -- body + stripes in one
+	SBC #cvb_SPR_HARRY	; sprite -- so route it: source within 128 bytes of the
+	TAX			; start of spr_harry
+	LDA cvb_#NSRC+1
+	SBC #cvb_SPR_HARRY>>8
+	BNE nes_chrq_plain
+	CPX #128
+	BCS nes_chrq_plain
+	JMP nes_chrqm
+nes_chrq_plain:
 	LDA cursor		; borrowed below, and it belongs to PRINT
 	PHA
 	LDA cursor+1
@@ -224,7 +235,7 @@ nes_chrq_p1:
 nes_chrq_nc:
 	JSR nes_chrnext
 	BNE nes_chrq_char
-
+nes_chrq_tail:
 	JSR nes_chraddr	; pointer = the VRAM address LDIRVM wants
 	LDA temp
 	STA pointer
@@ -245,6 +256,140 @@ nes_chrq_nc:
 	STA cursor+1
 	PLA
 	STA cursor
+	RTS
+
+; ---------------------------------------------------------------------------
+; MERGED SPRITES -- nes_chrupm (rendering off, setup) and nes_chrqm (queued).
+;
+; The NES allows EIGHT sprites on a scan line and drops the rest, lowest slot
+; kept. Every 16-wide actor is already two NES sprites (a left and a right
+; half), and the TMS layering draws a colour as a sprite of its own, so Harry's
+; torso (white body + black stripes) cost four NES sprites a line and Harry
+; beside Kelly overflowed: the HEAD (slot 5, right half) went missing
+; whenever they stood on one line. But an NES tile carries TWO bitplanes, so
+; one sprite can hold both colours: plane 0 = the body, plane 1 = the stripes
+; WHERE THE BODY IS NOT (the body was drawn over them: slot 4 beats slot 6),
+; palette indices 1 = body colour, 2 = stripe colour. No new art: the stripe
+; pattern is read from the TMS data that is already there, always 128 bytes
+; (sixteen tiles) after the body pattern.
+;
+; Inputs: #nsrc = the body art (8 bytes a tile), nchr, ncnt, ntab as nes_chrup;
+; the stripes are read from #nsrc + 128. nes_chrqm also needs #nesb (ncnt*16).
+; ---------------------------------------------------------------------------
+nes_chrupm:
+	LDA #0
+	STA PPUCTRL		; NMI off -- it drives PPUADDR itself
+	STA PPUMASK
+	BIT PPUSTATUS
+nes_chrupm_vb:
+	BIT PPUSTATUS
+	BPL nes_chrupm_vb
+	JSR nes_chraddr
+	LDA temp+1
+	STA PPUADDR
+	LDA temp
+	STA PPUADDR
+	JSR nes_chrinitm
+nes_chrupm_t:
+	LDY #0
+nes_chrupm_a:
+	LDA (pointer),Y
+	STA PPUDATA
+	INY
+	CPY #8
+	BNE nes_chrupm_a
+	LDY #0
+nes_chrupm_b:
+	LDA (pointer),Y
+	EOR #$FF
+	AND (read_pointer),Y
+	STA PPUDATA
+	INY
+	CPY #8
+	BNE nes_chrupm_b
+	JSR nes_chrnextm
+	BNE nes_chrupm_t
+	LDA ppu_ctrl
+	STA PPUCTRL
+	LDA ppu_mask
+	STA PPUMASK
+	RTS
+
+nes_chrqm:
+	LDA cursor		; borrowed below, and it belongs to PRINT
+	PHA
+	LDA cursor+1
+	PHA
+	JSR nes_chrinitm
+	LDA cvb_#NESB
+	STA cursor
+	LDA cvb_#NESB+1
+	STA cursor+1
+nes_chrqm_t:
+	LDY #0
+nes_chrqm_a:
+	LDA (pointer),Y
+	STA (cursor),Y
+	INY
+	CPY #8
+	BNE nes_chrqm_a
+	CLC			; plane 1 is the next eight bytes of the buffer
+	LDA cursor
+	ADC #8
+	STA cursor
+	BCC nes_chrqm_c
+	INC cursor+1
+nes_chrqm_c:
+	LDY #0
+nes_chrqm_b:
+	LDA (pointer),Y
+	EOR #$FF
+	AND (read_pointer),Y
+	STA (cursor),Y
+	INY
+	CPY #8
+	BNE nes_chrqm_b
+	CLC
+	LDA cursor
+	ADC #8
+	STA cursor
+	BCC nes_chrqm_n
+	INC cursor+1
+nes_chrqm_n:
+	JSR nes_chrnextm
+	BNE nes_chrqm_t
+	JMP nes_chrq_tail	; the same flush, cursor restore and RTS
+
+nes_chrinitm:			; pointer = body art, read_pointer = pointer + 128
+	LDA cvb_#NSRC
+	STA pointer
+	CLC
+	ADC #128
+	STA read_pointer
+	LDA cvb_#NSRC+1
+	STA pointer+1
+	ADC #0
+	STA read_pointer+1
+	LDA cvb_NCNT
+	STA temp2
+	RTS
+
+nes_chrnextm:			; one tile on (8 source bytes); Z set when none are left
+	CLC
+	LDA pointer
+	ADC #8
+	STA pointer
+	BCC nes_chrnextm_a
+	INC pointer+1
+nes_chrnextm_a:
+	CLC
+	LDA read_pointer
+	ADC #8
+	STA read_pointer
+	BCC nes_chrnextm_b
+	INC read_pointer+1
+nes_chrnextm_b:
+	DEC temp2
 	RTS
 
 ; ------------------------------------------------- the pieces both of them use

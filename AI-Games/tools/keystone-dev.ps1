@@ -33,7 +33,7 @@ if ($Action -eq 'LaunchNES') {
     } finally { Pop-Location }
     if ($startCheckStatus -ne 0) { throw 'Refusing to launch a ROM with altered starting conditions.' }
     Get-Process iNES -ErrorAction SilentlyContinue | Stop-Process
-    $nesProcess = Start-Process -FilePath $emulator -ArgumentList ('-sound 22050 "' + $rom + '"') -WorkingDirectory (Split-Path $emulator) -WindowStyle Normal -PassThru
+    $nesProcess = Start-Process -FilePath $emulator -ArgumentList ('-sound 44100 "' + $rom + '"') -WorkingDirectory (Split-Path $emulator) -WindowStyle Normal -PassThru
     [void]$nesProcess.WaitForInputIdle(3000)
     Add-Type -TypeDefinition @"
 using System;
@@ -61,11 +61,11 @@ public class InesAudioMenu {
     },[IntPtr]::Zero)
     if ($script:nesWindow -ne [IntPtr]::Zero) {
         $menu = [InesAudioMenu]::GetMenu($script:nesWindow)
-        # iNES 6.1: No Sound=906, 22 kHz=909, Play Sound When Inactive=917.
+        # iNES 6.1: No Sound=906, 44 kHz=910 (22 kHz=909), Play Sound When Inactive=917.
         # Saved UseSound=0 can disagree with SndRate/the checked menu item.
         # Explicitly reinitialize synthesis on each launch.
         [void][InesAudioMenu]::SendMessage($script:nesWindow,273,[IntPtr]906,[IntPtr]::Zero)
-        [void][InesAudioMenu]::SendMessage($script:nesWindow,273,[IntPtr]909,[IntPtr]::Zero)
+        [void][InesAudioMenu]::SendMessage($script:nesWindow,273,[IntPtr]910,[IntPtr]::Zero)
         if (([InesAudioMenu]::GetMenuState($menu,917,0) -band 8) -eq 0) {
             [void][InesAudioMenu]::SendMessage($script:nesWindow,273,[IntPtr]917,[IntPtr]::Zero)
         }

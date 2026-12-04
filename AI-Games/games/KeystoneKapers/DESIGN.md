@@ -7735,3 +7735,187 @@ before `sht` are all rejected.
 byte-for-byte identical**, so they still duck jumps and hits as section 47
 describes. The full NES build and its 25 parallel checks/tests pass. On iNES
 the title shows the new line. Listening in play is still the user's check.
+
+
+## NES skyline: solid bands instead of dither (2026-11-25)
+
+Real hardware (an NES-101 top-loader on composite video, photographed off a
+screen) showed the skyline's building windows as "little yellow squiggles".
+Section 16's 4x4 Bayer dither mixed blue/pink and orange/GOLD per pixel. Pixel
+level blends of saturated colours become colour noise on composite video, and
+the dither's gold was the same palette index (3) as the windows, so windows and
+sky could not be told apart. `gennescolor.py`'s `sky_pixel` now returns solid
+bands: blue, then pink from scan line 2 of the first sky row, then orange; gold
+appears only in windows. The PPU row 3 tile still starts blue and turns pink at
+y=5. `gennescolor_test.py` requires every sky row to be one colour and the
+bottom row to be orange. The emulator is crisp RGB, so only real hardware shows
+the original fault; NES review on hardware is pending.
+
+Open from the same report: text looks fuzzy on real composite video (1-pixel
+strokes in gold/black on dark blue). Candidate fixes are white ink or a bolder
+font; not yet applied.
+
+**Rose sky band tried and rejected (2026-11-25).** Using P2 index 2 (navy) as a
+rose ($25) band between pink and orange fails: the round-end message panel
+draws its third row with that same entry (`gennescolor_test`'s navy-trim test).
+A palette swap around message boxes, or scan-line alternation at band edges,
+remain options. The first solid-band build left two blue scan lines at the top
+of the first sky row (pink began in the row above and then dropped back to
+blue); the bands now run blue, pink, orange in one direction only.
+`tools/keystone-dev.ps1 LaunchNES` now starts iNES at 44 kHz (menu item 910;
+the user prefers it over 22 kHz).
+
+
+## Mid-frame sky palette split (2026-11-25; ADOPTED in the production cart)
+
+`./build-nes-split.sh` (after a normal `./build-nes.sh`) writes
+`build/split/keystone_split.nes` from a patched copy of `src/keystone_nes.asm`
+(`assets/skysplit_proto.py` + `assets/nes_sky.asm`). The production files are
+untouched. A hidden sprite 0 trips the sprite-0 hit on scan line 31; the NMI
+then rewrites P1 colour 2 ($3F06) in the horizontal blank at lines 32, 40 and
+48 (pink -> rose -> base), so the alternating-line sky shows five hues instead
+of two. Each write block is 26 cycles with no loop; the two closing PPUADDR
+writes restore the PPU's v register (fine Y 0 only, hence multiples of 8).
+
+What it took, in the order it bit:
+* **The sprite-0 flag is still SET from last frame when the NMI starts** (it
+  clears at the pre-render line). Polling it at once ran the splits in vblank
+  and left t at row 6: the whole picture drew about 48 lines too high.
+  Wait for it to clear first.
+* **If nothing opaque lies under the sprite (a screen being drawn) the wait
+  never ends**; it gives up when the next vblank flag appears and restores
+  PPUADDR/scroll.
+* **The trigger needs hardware slot 0 without disturbing sprite priority.**
+  Kelly's hat was slot 0 ("the one slot that cannot disappear"); parking it
+  last made it flicker on the roof. The OAM DMA now starts at OAMADDR 24, so
+  shadow slot 58 (never a reserve hat: they use 59-63) lands in slot 0 and the
+  rest keep their order. The reserve hats rewrite slots 56-63, so the NMI
+  re-stages slot 58 every frame. Direct OAMDATA writes into slot 0, and
+  moving the hat to slot 63, each broke something (hat half, a spare hat).
+* The splits sit AFTER the music in the NMI, so music timing is the
+  production one. The user still reported the tune as less smooth: unresolved.
+* **ROM space:** the cart is full (NROM, 32 KB). The prototype copy drops
+  helpers nothing calls (`_abs16`, `_sgn16`, `_read16/_read8`, `_mul16`,
+  `print_number*`, `print_digit`) to make room. Adopting this for production
+  needs that space found properly.
+* Timing is by instruction count (hit detection has up to 7 cycles of
+  jitter), so a one-tile glitch at a screen edge on lines 32/40/48 is
+  possible on real hardware and invisible in iNES, which is not
+  cycle-accurate. Real NES-101 testing is pending.
+
+### Split-prototype sky colours (2026-11-25, tuned with the user)
+
+Only `build-nes-split.sh` (env `KK_SKYSPLIT=1`, built in `../KS_SPLIT_WORK`);
+the production sky is unchanged. Three 8-line bands, two colours each, set by
+the sprite-0 splits in `assets/nes_sky.asm`:
+
+| lines | colours (NES) | line pattern (1/2) |
+|---|---|---|
+| 24-31 | $01 dark blue / $11 medium blue | 1111111 then one 2 |
+| 32-39 | $11 medium blue / $1A dark green | 11112122 |
+| 40-47 | $1A dark green / $2A light green | 11122222 (dark to light) |
+| 48-55 | P2 orange / gold (unchanged) | |
+
+A band holds only two colours (palette index 3 is the buildings' gold), so a
+requested sequence with three colours in one band cannot be drawn; a yellow-
+green under the greens was dropped to fit and may return by swapping the
+green pair. `gennescolor_test.py` skips its sky-pattern assertions when
+`KK_SKYSPLIT` is set, keeping the whole-line-per-row check.
+
+Radar lift car (NES, production source): the sprite is now five pixels tall
+and drawn at the band top (`say` 0/6/12/18) so it fills the row; it stays
+sprite 26, behind the Kop (24) and the crook (25).
+
+#### Final sky (supersedes the table above)
+
+Palette changes (sprite-0 hit at line 31, then at the end of lines 31/39/42/47):
+
+| lines | colours | pattern |
+|---|---|---|
+| 24-31 | $01 dark blue / $11 medium blue | 11121222 (one blue line swapped up) |
+| 32-39 | $11 medium blue / $1A dark green | 11212222 (blue and dark green interleaved) |
+| 40-42 | $1A dark green / $2A light green | 212 (interleaved) |
+| 43-47 | $2A light green / $38 yellow | 21211... one yellow line two above the orange |
+| 48-55 | P2 orange / gold | unchanged |
+
+The changes at 40 and 43 restart at fine Y 0 and 3 (the only fine Y values a
+two-write $2006 can set); `nes_sky_delay` times the gaps by instruction count
+(A*8+21 cycles). Pending: real NES-101 check of edge glitches, and finding ROM
+space before this can enter the production cart.
+
+#### Adoption into the production NES build (2026-11-25)
+
+`build-nes.sh` now patches the split in as its last runtime step:
+`assets/nes_skysplit.py` hooks the NMI and the title/game entry points,
+removes runtime helpers nothing calls (`_abs16`, `_sgn16`, `_read16/_read8`,
+`_mul16`, `print_number*`) to make room, and appends `assets/nes_sky.asm`;
+it refuses to guess if any anchor has moved. `gennescolor.py` carries the
+rainbow line tables unconditionally (the `KK_SKYSPLIT` switch and
+`build-nes-split.sh` are gone) and `gennescolor_test.py` asserts each sky tile
+row against them. The production cart passed every build gate with it
+(SHA256 of `src/keystone.nes` at adoption: 50DB809E...221E8).
+
+Not yet verified: real NES-101 edge glitches on lines 32/40/43/48, the music
+timing after the split, and Kelly's hat on the roof level. The Kop/crook
+sprites stay in front of the radar's lift car (slots 24/25 against 26).
+
+#### White-text alternate for the fuzzy-text report (2026-11-25)
+
+`./build-nes-whitetext.sh` builds `build/keystone_whitetext.nes` in a throw-away
+copy (production source untouched; `KK_WHITETEXT=1`): the title (P2 index 3,
+restored to gold for the game) and the HUD (P1 index 3) are white instead of
+gold. P1 index 3 is also the sky windows' gold, so the sky split writes it back
+to gold at line 32 and to white at line 48 (+6 cycles per sequence, trigger x
+204 -> 192). P3 (counters) stays gold: it is the store's counter slab and
+`skymessage_test` ties it to P0. To fit the full ROM the patcher now also drops
+the uncalled `print_char`, `LDIRVM4` and `LDIRVM2` (applies to both builds).
+Share set: `build/share/keystone_gold_text.nes` (production) and
+`keystone_white_text.nes`; real-hardware verdict on the fuzz is pending.
+
+#### Mapper 34 header and the first real-hardware report (2026-11-25)
+
+The first NES-101 test of the sky/white-text carts showed a flat green title
+screen and a flat yellow game screen with the hidden trigger sprite visible as a
+white square (background pattern/nametable blank, music playing). The header
+said mapper 0; the tester asked for mapper 34 (BNROM). `assets/nesheader.py`
+now sets it in `build-nes.sh` (header `4E 45 53 1A 02 00 20 20`: 2 x 16K PRG, no
+CHR-ROM, mapper 34, horizontal mirroring as before) and fails the build unless
+the finished ROM is exactly that: one 32 KB bank, vectors in the last six bytes,
+no writes to $8000+ (BNROM bus conflicts). iNES reports `map#34` and runs it.
+Whether this cures the blank screens is UNKNOWN; if not, bisect on hardware:
+(1) no sky split, (2) split trigger only, (3) split with palette writes.
+Hardware-only suspects not yet ruled out: the hit-wait loops against real PPU
+timing/NMI races, and the boot-time CHR upload in `nes_sky_init`.
+
+#### Real-hardware findings, Mesen, and merged Harry sprites (2026-11-26)
+
+**Mesen 2 (cycle-accurate) is the NES reference now, not iNES.** It reproduced what the
+friend's board showed and iNES hid. Headless: `Mesen.exe --testrunner ROM script.lua`
+(use a COPY of the install with `AllowIoOsAccess` true in settings.json so Lua can write
+logs/PNGs; drive input from an `inputPolled` callback, not `endFrame`).
+
+* **The header must be mapper 34** on the friend's board (`assets/nesheader.py`): mapper 0
+  carts (series #2, #7) showed an all-yellow title and white-square sprites, which was the
+  very first failure report. Not a code bug.
+* **OAMADDR must be 0 when rendering starts.** The sky split started OAM DMA at OAMADDR=24 so
+  the trigger sprite landed in slot 0; with OAMADDR >= 8 the PPU copies the 8 bytes at
+  `OAMADDR & $F8` over OAM[0..7], which replaced the trigger with a game sprite -- the split
+  then fired near line 161 and repeated the skyline over the lower half. Fixed in
+  `nes_skysplit.py` (`LDA #0 / STA OAMADDR` after the DMA).
+* **The split's palette writes are still wrong on hardware**: the `$2006` pair lands before dot
+  256 (the PPU's vertical increment), so the palette data goes to the wrong address (sky stays
+  pink/blue). The sequence needs ~60 PPU dots in a 62-dot window and the hit poll jitters by ~21
+  dots; it needs cycle-exact sync to work. NOT fixed; production should not ship the split.
+* **Merged Harry (NES only).** The NES draws 8 sprites per line and drops the highest slots;
+  every 16-wide actor is two NES sprites, and Harry's torso was body + stripes + face = 3 boxes
+  (6 sprites) + Kelly's 2 boxes (4) = 10, so Harry's right-half face/stripes vanished when they
+  shared a line. An NES tile has two bitplanes, so body (plane 0) and stripes (plane 1, where the
+  body is not) now live in ONE sprite (palette 3: white, black via `PALETTE 30,15`). Same pixels
+  (checked in Mesen), no new art: `nes_chrupm` (boot) / `nes_chrqm` (escalator dismount, reached
+  from `nes_chrq` when the source is within 128 bytes of `spr_harry`) read the stripes from
+  `+128` bytes. Standing on an escalator keeps the old four layers (borrowed art). Busiest line in
+  a play-through: 8 -> 6 sprites, frames at the limit 35 -> 0. `spr_hbod4` is dropped from the NES
+  ROM (the restore reads `spr_harry`), and the unused-helper trim now runs on every NES build.
+  Escalator ride/dismount of the merged sprite is covered by the gates but NOT yet played in Mesen.
+* Window colour on composite: yellow windows squiggle; white windows (+ white HUD text, palette 1
+  index 3) and a solid orange horizon read cleanly (series carts `ks_w1`, `ks_m1`).

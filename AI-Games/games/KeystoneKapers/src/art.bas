@@ -260,7 +260,7 @@ spr_radio:	' cathedral radio, stationary
 #if TI994A
 #else
 spr_radcar:	' radar lift car
-	DATA BYTE $F8,$F8,$F8,$00,$00,$00,$00,$00
+	DATA BYTE $F8,$F8,$F8,$F8,$F8,$00,$00,$00
 	DATA BYTE $00,$00,$00,$00,$00,$00,$00,$00
 	DATA BYTE $00,$00,$00,$00,$00,$00,$00,$00
 	DATA BYTE $00,$00,$00,$00,$00,$00,$00,$00

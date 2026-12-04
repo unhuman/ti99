@@ -1133,6 +1133,33 @@ after_deck:
 	#ncol = 0
 	nink = 1
 	GOSUB nes_def
+	' MERGED HARRY (NES only, see assets/nes_chr.asm): the white body and the
+	' black stripes become ONE two-colour sprite, which takes four NES sprites
+	' off every torso/leg line -- the cap-and-torso, the legs, in both facings.
+	' Each body block's stripes are the 16 tiles (128 bytes) after it.
+	#nsrc = VARPTR spr_harry(0)
+	nchr = 72
+	ncnt = 16
+	ntab = 0
+	GOSUB nes_defm
+	#nsrc = VARPTR spr_harry(0)
+	#nsrc = #nsrc + 288
+	nchr = 108
+	ncnt = 16
+	ntab = 0
+	GOSUB nes_defm
+	#nsrc = VARPTR spr_harry(0)
+	#nsrc = #nsrc + 576
+	nchr = 144
+	ncnt = 16
+	ntab = 0
+	GOSUB nes_defm
+	#nsrc = VARPTR spr_harry(0)
+	#nsrc = #nsrc + 832
+	nchr = 176
+	ncnt = 16
+	ntab = 0
+	GOSUB nes_defm
 	#else
 	DEFINE SPRITE 18,34,spr_harry
 	#endif	' 72..100, two torso frames each way
@@ -2783,7 +2810,9 @@ esc_run:
 	IF hsw = 0 THEN RETURN
 	hsw = 0
 	#if NES
-	#nsrc = VARPTR spr_hbod4(0)
+	' spr_harry, not spr_hbod4: the first 128 bytes are the same bodies, and
+	' nes_chrq merges the stripes (128 bytes on) into them when it sees it.
+	#nsrc = VARPTR spr_harry(0)
 	GOSUB nes_swp16
 	#else
 	DEFINE SPRITE 18,4,spr_hbod4
@@ -3013,6 +3042,16 @@ nes_swp16:
 nes_def_raw:
 	' Setup only, just like nes_def; never called from the play loop.
 	ASM JSR nes_chrraw
+	RETURN
+
+nes_defm:
+	' Setup only: nes_def's merged twin (body = plane 0, stripes = plane 1).
+	ASM JSR nes_chrupm
+	RETURN
+
+nes_escm:
+	' nes_escd's merged twin, through the NMI queue (the escalator swap).
+	ASM JSR nes_chrqm
 	RETURN
 
 nes_def:
@@ -4468,7 +4507,18 @@ draw_harry:
 		' at y-7 the box spans -7..8 and the torso rows carry two boxes.
 		hfy = hy - 7
 		SPRITE 5,hfy,hx,hf,C_SKIN
+		#if NES
+		' RUNNING, THE STRIPES RIDE IN THE BODY SPRITE (plane 1, palette 3's
+		' second colour) -- see nes_chr.asm "MERGED SPRITES". Standing on a
+		' flight the borrowed art is the old four layers.
+		IF hst = 0 THEN
+			SPRITE 6,SPRHID,0,0,0
+		ELSE
+			SPRITE 6,hy,hx,hs,C_HSTRIPE
+		END IF
+		#else
 		SPRITE 6,hy,hx,hs,C_HSTRIPE
+		#endif
 		hy2 = hy + 16
 		SPRITE 7,hy2,hx,hq,C_HARRY
 		' SLOT 27, AND NOT 8. THE SLOTS ARE ALLOCATED IN BLOCKS: 0-3 Kelly,
@@ -4483,7 +4533,15 @@ draw_harry:
 		' rows up), so meeting Kelly is two against two, exactly the per-line
 		' limit -- and if anything ever does overflow, the VDP keeps the four
 		' LOWEST, so what goes is the stripe. He loses his shoes, not his legs.
+		#if NES
+		IF hst = 0 THEN
+			SPRITE 27,SPRHID,0,0,0
+		ELSE
+			SPRITE 27,hy2,hx,hqs,C_HSTRIPE
+		END IF
+		#else
 		SPRITE 27,hy2,hx,hqs,C_HSTRIPE
+		#endif
 	ELSE
 		SPRITE 4,SPRHID,0,0,0
 		SPRITE 5,SPRHID,0,0,0
@@ -5185,10 +5243,12 @@ scan_tick:
 	' THE BAND TOP, then two rows in so the car sits just above the floor
 	' line like the escalator does. See scan_base for the band height.
 	#if NES
-	say = 2
-	IF elvl = 0 THEN say = 20
-	IF elvl = 1 THEN say = 14
-	IF elvl = 2 THEN say = 8
+	' THE WHOLE ROW: the car is five pixels tall, band top to the pixel above
+	' the floor line (the markers stay two rows in and three tall).
+	say = 0
+	IF elvl = 0 THEN say = 18
+	IF elvl = 1 THEN say = 12
+	IF elvl = 2 THEN say = 6
 	#else
 	say = 3 - elvl
 	say = say + say
@@ -7322,6 +7382,7 @@ setup_font:
 	' nothing else uses.
 	PALETTE 27,22			' 2 colour 3 -- RED, the bouncing balls
 	PALETTE 29,48			' 3 -- white  Harry, the carts, the lift car
+	PALETTE 30,15			' 3 colour 2 -- BLACK, Harry's stripes (merged sprite)
 
 	#endif
 	#if TI994A
