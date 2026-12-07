@@ -119,6 +119,25 @@ both, so a hidden code patches both reads. The cartridge's stage counter wraps
 at 4 (1910/1940/1970/1985); the arcade's UFO stage is not in the ROM. See CV2TI99
 `native-porting.md`, "Time Pilot: halves over the line".
 
+Time Pilot, later the same day: a call borrowed from the play loop into the start's opening loop (so the player can shoot after the start tune)
+froze the game twice: the callee cleared a bit of a word that the opening loop uses as its countdown, and the callee was a batched native that needs
+R15 = its pass count. A PATCH that calls translated code uses `('ZCALL', addr)` (xlate writes the BL/CALLSV/FARCALL), never a hand-written BL. A
+user report of flying through the 1940 boss was answered by a Z80-versus-TI sweep of the player's position over boss states of stages 1-3 (the
+gates had only played stage 1): identical hits; the original's hit window tests only the sprite's top-left corner. See CV2TI99
+`native-porting.md`, "the game start, shooting in a quiet stretch, a boss that was never tested".
+
+Time Pilot, still the same day: the boss wiped the player's sprite (only the black outline left, the ship lived through the boss and exploded
+when it left) because a native returned a word in R1, so the caller's whole-word `cp $BF` missed a hit. The routine gate ran `--ignore A` and the
+boss sweep compared hit or no hit, so both passed; the "flew through the boss" report was the same fault and the earlier answer (the original's
+box is that small) was wrong. `routest.py` now checks R1's low byte on every compare, and `--rom-mutate FROM=TO` puts a broken native into the
+cart under test (a gate's own random scenario may not meet the data-dependent case: `bossdeath.py --mutate` survived on the next cart). A
+shortcut proven exact at one call site (the shot's one-entry sound-table update) must be guarded to that site (`PYFAST`): the same shortcut for
+every sound start differed in 19 of 600. See `native-porting.md`, "a dirty low byte of A, shooting through the tune".
+A guarded fast path can be refused by every real call and still pass its equality gate (the fall-back is the original): Time Pilot's fused
+pattern reflect assumed the table was low in VRAM (it is at `$3800`), took no real call and made the game start slower. Give such a path a
+mutation that must change the result (`routest.py --rom-mutate`) and measure the start in the running game (`gapprof.py`). See `native-porting.md`,
+"a fast path that every real call refused".
+
 Parsec physical-Coleco correction (2026-10-25): read-address setup starts a
 VRAM prefetch. Allow the active-display access window before the first data
 read, not just the chip's internal setup delay. Native 18/19-T first reads

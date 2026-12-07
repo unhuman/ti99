@@ -862,3 +862,83 @@ work that came with it. What paid, what did not, and the rules that fell out.
   piece, no one routine (a game start is one tick of ~60 extra frames:
   `gapprof.py` shows 60- and 62-frame ticks, 22% in the 16 KB fill `SPFL`, the rest
   the BIOS pattern reflect loop; the Coleco's start is 30 frames).
+
+## Time Pilot: the game start, shooting in a quiet stretch, a boss that was never tested (2026-12-07)
+
+- **A pass that spends most of its time in one BIOS loop wants that loop as a native.** Time Pilot's game start (60 frames against the Coleco's
+  30) was 72 calls of the BIOS pattern-reflect loop `$1D5A` at 11,986 TI cycles each plus a 16 KB fill. The reflect call with A = 1, BC = 1 (the
+  only form the game uses) is three natives already in the runtime in a row (`N_RDVRAM`, the reversal `N_BAD2`, `N_WRVRAM`): 5,302 cycles a call,
+  102 bytes inline in the cold bank, exact against the Z80 original (`routest.py 1D5A --pace`, 72 of 72). Look for an existing native chain
+  before writing a new loop. A fill through a scratchpad copy ladder (8 stores a pass, run in place of the copy ladder and restored after) cut
+  the 16 KB fill from 41 to 26 cycles a byte; put such a block in the RAM area (`>F140`) and not in the shared segment, whose bytes are repeated
+  in every cold bank.
+- **A patch that calls translated code must let the translator write the call.** A call's form depends on where caller and callee were placed
+  (`BL`, `CALLSV`, `FARCALL` with a bank restore), which `ann.py` cannot know, and neither can it size a `$+d` jump over one. `xlate.Body.patch_lines`
+  takes `('ZCALL', z80addr)` and `('BR'|'JMP'|'LABEL', ...)` items in a PATCH list. A hand-written `BL @Cxxxx` works only while caller and callee
+  share a bank.
+- **Calling a game routine from a loop that never called it: check what it shares with the loop.** Time Pilot's opening loop (start tune, then a
+  quiet wait for the first enemy) never ran the fire test or the bullet move, so the original gave no shot there (the Coleco does the same). Adding
+  the two calls looked like three lines and froze the start twice: (1) the bullet move clears bit 0 of `$710C`, which is the play loop's flag byte and
+  the opening loop's countdown word, so the count went past zero and ran 65,000 more iterations; (2) the bullet move is a batched native that takes
+  its pass count in R15 and makes the next calls no-ops, so a call with a stale R15 ran 65,000 passes (255 frames a shot). Read the callee's
+  inputs and every byte it writes before borrowing it, and read the existing call sites of a native for its entry convention.
+- **Do not take the sound channels of a tune.** The shot's sound uses tone channel 2 and noise; the start tune plays channels 0-2 for about 200 frames.
+  The patch only fires in the second phase, after the tune. Compare the chip's per-register write counts with and without the input to see which
+  channels a new action touches before enabling it where music plays.
+- **A gate that never plays a stage has not tested it.** `routine-A652-pace` played stage 1 only (random play does not reach later stages in
+  thousands of frames), and a user report of "flew through the 1940 plane" had no evidence either way. `ROUTEST_STAGE=n` gives the game's opening
+  the stage and 9 ships on the Z80 side; `tools/bosshitcheck.py` sweeps the player's position over boss states of stages 1-3 and requires the same
+  hits from the Z80 original and the native (66,560 positions per stage in the wide run: identical). It also showed the answer to the report: the
+  original's boss window is about 25 x 15 px and tests only the player sprite's top-left corner, so the TI lets you through where the Z80 does. State
+  that before changing a difficulty rule. **Retracted the same day (see the next section): that sweep compared the hit result, not the caller's
+  compare, and the native returned a word in R1, so a hit was missed by the `cp $BF` that follows; the report was the same fault as the half-invisible ship.**
+- **A mutation test must mutate every case that resets the code it mutates.** `fillcheck.py --mutate` first altered only case 0 (one group, which
+  does not run the mutated block) and survived: the harness reloaded the RAM block for each case. Apply the mutation inside the loop.
+
+## Time Pilot: a dirty low byte of A, shooting through the tune, a shot sound that costs 16k cycles (2026-12-07, later)
+
+- **The low byte of R1 is part of every native's exit, and a gate that ignores A hides it.** The translator holds A in R1's high byte with the
+  low byte zero and compares the whole word (`CI R1,>BF00`). Time Pilot's boss test `$A652` (`N_A652`) ended with `SRA R1,1` carrying a bit into the
+  low byte on the geometries where the boss is past the window's wrap; the caller's `ld a,(ix+0) / cp $BF` then compared `>BF80` with `>BF00`, took the
+  survive branch, and the ship lived on with its colour byte `$BF` (only the black outline of the sprite drawn), through the whole boss, and exploded
+  when it left. The routine gate ran `--ignore A` and the boss-hit sweep compared hit or no hit, so both passed for days and the sweep's conclusion
+  ("the TI's hit window is the original's") was wrong. `routest.py` now reports `R1 low byte dirty` on every compare unless `R1LO` is in `--ignore`;
+  `CLR R1` at the routine's exit is the fix. Check every native's exit for this, and any gate that excludes A.
+- **A self-test that depends on data can survive for the wrong reason.** `bossdeath.py --mutate` (the `CLR R1` NOP'd) was rejected on one cart and
+  survived on the next: whether a contact leaves R1 dirty depends on the boss's and the view's x, and with the sound engine faster the first
+  random contact met a clean case. The check that cannot miss is the routine comparison over hundreds of entries: `routest.py --rom-mutate FROM=TO`
+  (new) replaces the bytes in every bank and the RAM image of the cart under test, and exits 0 only if the comparison then differs (58 of 300 samples).
+  Use it for every native whose fast path has a guard: the guard's removal must be seen.
+- **A shortcut that is exact at one call site is not exact in the routine.** The shot's sound start (`$85A2`: free two areas, start songs 5 and 6)
+  rebuilt the channel table with `N_0295`'s scan of all the areas twice (5,188 cycles a shot). When the song starts in an area the call itself freed,
+  only one table entry can change, to IX if IX is above the entry's area. The same shortcut for every sound start differed from the original in
+  19 of 600 samples (the game writes `$FF` to a status by itself and leaves an entry at an area the scan makes `$024C`). It runs only inside the
+  shot (`PYFAST`, set by the patch at `$8B2F` around the original call, cleared after) and `routest.py 8673` compares both. A first version that kept
+  the old status in R6 never took the shortcut: `N_035F` sets R6 (IY), so keep a value across a callee in the frame, not in a Z80 register the
+  callee sets. Measure the effect rather than trusting the cost model: the first native sound start saved 3% where 50% was predicted (the
+  translated wrapper chain stayed on the path); `callprof.py` named the second scan.
+- **Letting the player act where the original did not: stage it by what the sound hardware is doing.** Fire is allowed through the start tune
+  (the user's request: "there are no targets, just consistency"). The shot's sound takes tone channel 2 and the noise channel, which the tune
+  plays: silent while the melody holds the channels, the noise blip alone in the stretch where it disturbs nothing, the original sound for the last
+  ten passes and the quiet wait. The policy is a word (`SHOTQ`) the opening loop sets and the shot's patch reads; `openfire.py` compares the
+  chip's register writes with and without fire (the tune untouched) and has a mutation that lets the shot's sound through. The sound itself was
+  checked as register streams only; it was not listened to.
+
+
+## Time Pilot: a fast path that every real call refused, and a fill that costs one read less (2026-12-07, later still)
+
+- **Fuse a chain of generic natives when the guards of the generic ones cannot matter, and check that the game takes the fused path.** Time Pilot's
+  72 pattern reflects at a game start ran `N_RDVRAM`, a table loop and `N_WRVRAM` in a row (5.3k cycles a call), and about 2.1k of that was what
+  the two generic natives carry for play: the sprite-table shadow, the queue overlay, the strip-row-cache invalidation. A profile of the start
+  (`gapprof.py`: every call's route through them) showed none of it ever ran there: all 218 writes took the direct branch. The fused version tests
+  the few conditions that select that branch (no deferred writes, queue empty, sprite-table base known and below the range, both ranges clear of the
+  name tables) and does the same two VDP transactions in the same order (2.8k a call). **The first version's range guard assumed the table was low
+  in VRAM (it is at `$3800`), refused every real call, and made the start slower**, while the equality gate still passed because the fall-back is the
+  original. Equality gates cannot see a path that is never taken: add a mutation of the fast path itself (`routest.py --rom-mutate`: it must change
+  the result) and look at the in-situ profile; print the guard inputs at the real calls before trusting a guard written from memory of the layout.
+- **A CPU-driven VRAM fill is bound by the port, but not by the store.** `MOVB R1,*R15` (26 cycles with the two VDP accesses) became `CLR *R15` (22: one
+  workspace read less; the VDP takes the high byte of the word) for the 16 KB zero fill, which is 65k cycles of a 2.3M-cycle start. A scratchpad ladder
+  of eight stores a pass is at about 24.5 a byte; a word store to the VDP port writes only the high byte on a TI-99/4A, so there is no 2 bytes a
+  store. Restrict such a form to the value it needs (zero) and let the others take the plain path rather than patching the ladder: the RAM block had no
+  room for the patch loop.
+

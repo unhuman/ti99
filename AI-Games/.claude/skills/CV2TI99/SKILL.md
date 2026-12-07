@@ -69,6 +69,23 @@ part of the port itself, not a follow-up the user must request
 >   frame-wait entries, cycles per frame).
 > - A report that ends with measurements and an offer to optimize is incomplete.
 > - Applies to every phase: title/intro, scenery draw, scroll, play, game over.
+> - **EVERY routine the game loop runs is made native, not only the top of the
+>   profile (user, 2026-12-07, Time Pilot).** The loop is not "done" while any
+>   routine it calls still runs as translated Z80, **including every BIOS-range
+>   routine** (`$0000-$1FFF`: VRAM/register helpers, sound engine, reflect, fill,
+>   keypad scan, RAND). BIOS code is not a given to keep calling: it was written for
+>   the ColecoVision and is the first thing to replace. At the start of every
+>   optimization session, and again after each round, build the **loop roster**:
+>   every routine reached from the main loop and the vblank/NMI service (a hook or
+>   call-graph walk over a long enough run, boss/heavy scenes included), with its
+>   status native / translated / native-with-fallback and its cycles a tick. Work
+>   the roster until no entry is translated, in cycle order, **without waiting to be
+>   told which one is next.** A cost list ending "open next: ..." at a hand-back is
+>   a failure to follow this order, not a report; do the next item. The only valid
+>   stops are a proof that a routine cannot be native under a stated contract
+>   (budget, exactness, bank) or the user redirecting the work. Do not spend the
+>   session on work the user has said is not felt in play (a one-time start
+>   screen, say) while loop routines are still translated.
 
 Keep cartridge execution ahead of time: generate native instructions and
 immutable asset/descriptor tables during the build, not during gameplay.
