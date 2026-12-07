@@ -856,6 +856,9 @@ work that came with it. What paid, what did not, and the rules that fell out.
   103.2 / 107.2 / 108.3 / 107.2). The boss window's halves went from 26 and 33 of
   75 over the line to 20 and 32 (means 92.9k/103.4k -> 90.6k/99.9k): a real but
   small gain, not a removal of the boss's cost. The only windows where the TI is
-  clearly slower are the ones holding a game start (one tick of ~60 extra frames:
+  clearly slower are the ones holding a game start, plus a few short windows
+  (6-11 of 100 halves over the line) that are busy scenes with the cost spread
+  over the enemy mover `$9909` (+16k), `$8AF6`, the sound call and the strip
+  piece, no one routine (a game start is one tick of ~60 extra frames:
   `gapprof.py` shows 60- and 62-frame ticks, 22% in the 16 KB fill `SPFL`, the rest
   the BIOS pattern reflect loop; the Coleco's start is 30 frames).
