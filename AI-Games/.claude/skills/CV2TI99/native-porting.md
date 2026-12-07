@@ -574,3 +574,288 @@ Classic99 drew him half old, half new.
   between the sprite's old or new top and bottom line shows torn. Smurf's
   `sndgate.py tear` does this over several start delays and mutates the
   poll away.
+
+## Time Pilot: a native read a Z80 word at an odd address (2026-12-05)
+
+`N_A870` read the tile-row pointers with `MOV @K(R6),R0` (IY+0..5). The Z80
+original reads them as bytes (`ld l,(iy+0)` / `ld h,(iy+1)`), and IY is odd
+about one call in three. The TMS9900 ignores bit 0 of a word address, so on
+odd IY the native read the word below and streamed ROM code as tile names:
+the strip went to garbage at tick ~520. The user saw it in Classic99; every
+gate passed.
+
+- **A native that reads a Z80 16-bit value from memory must read bytes (or
+  copy to an even buffer first), unless the address is known even.** Grep
+  every `MOV @K(Rn)`/`C @K(Rn),` in a new native.
+- **The gate that missed it compared whole PACE-on and PACE-off pictures
+  at 360 and 500 ticks.** At those ticks IY happened to be even. Whole-picture
+  comparison also stops being valid after a few hundred ticks: the two carts
+  run different frames per tick, so time-driven state (cloud positions) parts
+  with no native fault (219 diffs at tick 1500). Compare **per call, in
+  situ**: at the native's entry compute the expected bytes from the game's
+  own state, at its return check the VRAM and the exit contract (next VDP
+  pointer, preserved registers, **R1's low byte = 0**). `Decompiled/TimePilot/
+  tools/pacecheck.py` does this; `--mutate` must fail. Report how many calls
+  hit the odd/edge case, so a gate that never reaches it is visible.
+- The same check found the native leaving R1's low byte dirty on 1,363 of
+  1,392 calls (the Joust lesson above): put `ANDI R1,>FF00` at every exit.
+- A frame-quantized loop hides where the time goes in an average: Time
+  Pilot's ticks alternate between 1 frame and 5-7 frames (a 24-row strip
+  redraw). `tickdist.py`/`heavyticks.py` print the per-tick distribution and the
+  profile of the heavy ticks only. Profile those, not the mean.
+
+## Time Pilot: splitting a heavy draw across the halves of the loop (2026-12-06)
+
+The slow ticks (5-7 frames) are the ones with the 24-row strip redraw; the tick
+after one is light (it waits out the vblank). Writing the strip in two pieces,
+the first NSROWS rows in the redraw's call and the rest in the next half's
+call, lifted the one seed below 100% to parity (99.1 -> 100.0%) with no change
+to what is drawn. Three things the split taught:
+
+- **A pause that carries state must expire.** The second piece used the first
+  one's saved registers; the game then left its loop (a lost life, a new game:
+  260 frames in seed 1) and the old piece went into the new game's page.
+  `tools/stripcheck.py` found it only because it followed a strip over both
+  calls and compared the whole strip at the end. Give the continuation a
+  freshness test (frames since the pause, the write generation, the same page)
+  and let it fall back to the exact path, drawing everything from the state of
+  now; a gate option (`--stale`) that makes the second piece late proves the
+  fallback, and the unmodified run reports how many natural fallbacks it saw.
+- **A throttle that skips a swap and its draw together must keep them paired
+  through paths the main loop does not take.** The intro/stage-change loops
+  swap, wait a tick and swap again before one draw. The throttle's second call
+  cleared "draw due" and the draw was never made: one swap without a draw, so
+  the next swap showed the strip from two draws ago. The unsplit build had the
+  same hole and passed `pagecheck.py` by phase; the split moved the phase and
+  exposed it. Keep the flag until the draw is made (the draw clears it) and do
+  not repeat the swap.
+- **Judge page changes only where the flow made them.** The game's own screen
+  changes switch pages without the strip's swap; a gate that compares every
+  tick with the last numbered draw reports them as faults. Flag only a page
+  change while no strip is owed, and mark a half-drawn page until the call that
+  completes it (`--mutate-pause`: drop the owed piece, the run must fail).
+- **Cadence is part of the contract.** More, smaller pieces ran faster (101.3%)
+  but the strip took six halves and the picture refreshed every 8-12 frames
+  instead of 4-5. Measure the interval between the swaps (`swint2.py`: all
+  swaps against an unsplit build) before accepting a split; two pieces kept 5.1
+  frames, the unsplit mean.
+- **Where a native lives costs 26x differently.** Bytes before `RSEGE` repeat in
+  every cold bank (a cold bank has `0x8000 - runtime end` bytes; 570 free
+  bytes failed the placement, 640 passed); bytes in the RAM engine displace one
+  translated hot byte each. A native that need not be visible with the data bank
+  selected (`N_SNDOFF`) went to the engine: 570 -> 640 free, 26 -> 24 cold banks.
+
+## Time Pilot: the game start hid in the speed figure (2026-12-06)
+
+- **A fixed-length speed run includes the long ticks, and a game start is one
+  tick of tens of frames.** Time Pilot's new game (the first one and each
+  restart after the last life) took 92-94 frames on the TI against the
+  Coleco's 30: the same two seeds that measured 100-106% gave 96.8% and 96.5%
+  when more seeds were run, because their windows held a restart. `gapprof.py
+  SEED` prints the routines of every tick over 10 frames; `steady.py SEED`
+  gives the gameplay-only rate (ticks under 10 frames) beside it. Report both:
+  the first is the figure a 1500-frame comparison shows, the second is how the
+  game plays, and fixing a start moves only the first.
+- **Look for the cart's routine in the BIOS (and the BIOS's in the cart).** The
+  BIOS bit-reverse loop at `$1F00` was byte-for-byte the cart's `$BAD2`, which
+  already had an exact table native; `ann.NATIVE[0x1F00] = 'N_BAD2'` (plus the
+  four per-address dictionaries) removed 19% of the start. A native name may be
+  shared by two entry addresses.
+- **Four serial one-bit passes over a byte chain are one shift by four.** The
+  cart's pattern shifter (`$9870`: SRL then RR down a chain of bytes 8 apart,
+  four times, with PUSH AF/POP AF per byte) became one pass with a nibble carry
+  (1,180 -> 215 cycles a byte). The flags need the same care as the registers:
+  after the loop the Z80's F is from the last `dec c` (Z) plus the carry of
+  the last `add hl,de`, not the shifter's.
+- **A routine harness that never looked at flags cannot prove a native's
+  flags.** `routest.py --flags` compares the flags `ann.NATIVE_FLAGS` claims;
+  `--fuzz SEED` replays each captured call with random A/B/C/HL/DE and RAM
+  under them (a routine entered 14 times per game needs more cases than the
+  game gives); `--mutate` changes one result byte and exits 0 only if every
+  sample notices. All three are in `verify.py`.
+- **An exact native that cannot meet an input should stop, not guess.** `N_9870`
+  jumps to `CRASH` for a start outside RAM or C < 2 instead of keeping a 260-byte
+  translated fallback resident (hot RAM is scarce and the four callers cannot
+  produce either); the fuzz run stays inside the callers' domain.
+
+## Time Pilot: the boss scene, and a native that nothing called (2026-12-06)
+
+- **A profile that never reached a scene hides it twice.** The blimp's draw
+  (`$B89E`, twice a loop pass) had no entry in the memory profile, so every
+  `(ix+d)`/`(hl)` was a run-time mapped access (~190 cycles) and the code sat
+  in cold banks behind `FARCALL`/`FARJK` (~500 cycles a call): 8.65 TI cycles
+  a Z80 T-state against ~1.7 elsewhere. Rebuild the profile from sessions that
+  reach the slow scene (`zplay.py profile`), and check how much of the
+  routine's span is covered before reading its cost as inherent. `tickwin.py
+  SEED TICKS` prints frames a tick in windows with the Coleco beside it over
+  the same ticks: the Coleco slows in a busy scene too, so the target is its
+  figure there, not 1.0.
+- **Sprites or characters?** Before deciding what a "many actors" scene costs,
+  read the VDP's sprite table in the Z80 emulation at that frame. Time Pilot's
+  planes and bullets are 4-byte sprite entries (cheap, one native writes them
+  all); the blimp is name-table characters drawn tile by tile, each with a
+  window test, a one-byte VRAM write and sound requests: the expensive part
+  was the object that looks static.
+- **A hand-written region keeps the original's labels.** `ann.ASM_REGIONS`
+  replaces a span with a `.a99` file; the translator still analyses the
+  original instructions in it, so callees and the poll sites survive. Region
+  pseudo-ops `@CALL hhhh`, `@JMP label`, `@BR Jcc label` expand to the right
+  near/far/cold form; `ann.NO_POLLS` drops the polls of an inlined callee that
+  another caller still uses. The lockstep ticks are visits of the poll sites,
+  so the PACE-off path must keep every one of them.
+- **Hoist what cannot change inside the call.** The tile loop's y test and row
+  address are constant for a pass of four tiles: computed once into a stack
+  frame word (42,229 -> 24,100 cycles a call with the inlined x/y tests and a
+  direct one-byte writer).
+- **A PACE-only fused path needs `--pace` gates of its own.** Four tiles
+  inside the window as one 4-byte write, one poll and one sound request is the
+  same final state as four single writes only when every address is inside the
+  name tables: `routest --pace --fuzz` with a random `($70FA)` found a 4-byte
+  generic `N_WRVRAM` of a DE outside VRAM that differs from four 1-byte writes
+  (VDP registers 5 and 7). The fuse now requires the row address in
+  `[$1800,$1F00)`. Run every gate of a fused routine in both PACE states.
+- **Mid-routine oracle entry.** `routest.py --stoptop` enters a routine at a
+  label (a STOP word on the stack top) and `--rand ADDR:LEN[:MAX]` /
+  `--rand *PTR+OFF:LEN[:MAX]` randomises RAM it reads, including through a
+  pointer, so a loop that the game only enters with a few values is tested
+  with all of them.
+- **A fast path that returns early must copy the original's early exit.** The
+  sound request `RST $10` (`$8673`) sets a slot and returns at once when the
+  slot already holds the number, as `$025E` does at `$0269`; a PACE-gated patch
+  of 30 instructions replaced nine pushes/pops and three calls (400 calls, 0
+  differ, every flag kept).
+- **A native in the runtime that nothing maps is dead code that documents
+  itself as live.** `N_SNDOFF` (`TURN_OFF_SOUND`, `$023B`) existed to keep the
+  native sound engine's shadow of the chip current, and DESIGN.md said it was
+  in use, but `ann.NATIVE` had no entry for `$023B`: the translated routine
+  wrote the four silence bytes straight to the chip, the shadow kept its old
+  attenuation, and `N_PLAYSNG` then skipped every write that matched the
+  shadow. A sound that started right after a silence was missing its
+  attenuation byte until the volume next changed. Only `lockstep-1`, once in
+  a 300,000-tick run, noticed (z80 `0B` vs ti `0F` on three tones). The
+  signature to look for is the last chip writes of both machines side by side
+  (`lockstep.py` now prints them on a sound difference): the TI line lacks the
+  `9x/Bx/Dx` bytes the Z80 line has. **Grep every native a document says is in
+  use for its `ann.NATIVE` entry, and give a routine that mutates what a
+  shadow mirrors the shadow's update.**
+- **A fall-through into a routine that became native, in a LEAF.** `$0238` runs
+  on into `$023B`; mapping `$023B` left the chunk ending `B @Z023B` (no label).
+  The obvious repair, `BL @native` plus the stack-style `MOV *R7+,R0 / B *R0`,
+  black-screened the game start: the routine was a *leaf* (return address kept
+  in R11, no prologue), so the `BL` overwrote R11 and the pop took a word that
+  was never pushed. Mark the falling instruction `ann.YIELD_AS_RET` (it ends
+  the routine in the analysis, which also makes the routine non-leaf) and give
+  it an `ann.PATCH` that stores, calls the native and returns. Whatever the
+  patch is, **rebuild, then reach the screen after the title in the headless
+  emulator and look at it before handing the cart over**: `routest` and
+  a few thousand lockstep ticks never run the game start.
+- **A gate that cannot fail is not a pass.** The round (d) notes listed a
+  verify tag as passing while two gates had failed. Quote a tag as passing
+  only from the runner's own exit line.
+
+## Time Pilot: the boss scene, second pass (2026-12-07)
+
+- **A decline must leave every register as it was.** The whole-call fused boss
+  draw (`BXALL`) works out its case and falls back to the original loop when
+  it cannot take it (a pending interrupt, a sprite shadow, one-pass state,
+  coordinates out of range). The first build had already changed HL and
+  clobbered BC's low byte before the decline, so the loop ran on altered
+  inputs: 51 of 400 fuzzed calls differed. Keep scratch in registers the
+  caller does not read and rebuild the entry registers in the fallback label.
+  Fuzz the decline conditions too, within the routine's domain.
+- **Memoise a pure function the loop calls repeatedly.** The bullet-against-boss
+  box test depends on four bytes and the caller makes it six times a half. Keep
+  the key and the result; the gate runs each case fresh and with the kept
+  result and requires the kept one to cost at least 400 cycles less, since a
+  cache that is silently recomputed passes every value check.
+- **TI cycles a call far BELOW the Z80's T-states is a skipped routine, not a
+  fast one.** `routest` reported 694 cycles for a routine the Z80 spends 2,663 T
+  on: the TI had returned after 27 instructions.
+- **A routine harness that selects the emulator's bank must set the runtime's
+  record of it as well.** `routest.py` set `t.bank` and left `CURBNK` (the
+  word the FARCALL/CALLSV wrappers restore from) at its boot-time value. A
+  layout change moved `$B89E` into bank 7, the wrapper returned into bank 20,
+  and 31 of 150 samples failed with no fault in the game. `TISide.run` now
+  writes `$6000 + 2 * bank` for every banked entry. Trace one failing sample's
+  PCs with `ROUTEST_TRACE=N` (and `ROUTEST_DUMP` for the entry bytes) and print
+  `t.bank` per step before reading the game code for the cause.
+
+## Time Pilot: halves over the line, the enemy-bullet scan, and the cold-bank budget (2026-12-07)
+
+Third pass over the same slow scene (the character-drawn boss), plus the front-end
+work that came with it. What paid, what did not, and the rules that fell out.
+
+- **A frame-quantised loop is paced by HOW MANY halves go over the line, not by
+  the mean.** Time Pilot's main loop (`$88E1-$89B0`) is two halves, each ending
+  in two waits for the next tick. A half whose work is under about 100,100 TI
+  cycles takes two ticks, one over it three, so a pass is `4 + (halves over)`
+  ticks. Cutting 3% off a half's mean moves nothing unless it moves some halves
+  across the line, and moving work from one half to the other helps only when
+  the COUNT over the line falls. `passdist.py` counts the halves over the line
+  (`CALLS=1` adds the mean inclusive cost of each half's calls); `passspike.py`
+  lists the calls of the passes under against those over; `callprof.py TICKS T0
+  T1 START END ...` profiles by routine and by PC inside chosen main-loop calls,
+  heavy (> 12,000 cycles) against the rest. Read those before choosing a target:
+  the heavy 56 of 150 calls (mean 22.5k cycles) were `CA5A2` 13.1k and `N_A652`
+  6.1k; the other 94 averaged 2.3k.
+- **A pre-test that is a provable SUPERSET lets the original code stay the
+  oracle.** `$A5A2` tests 6 bullets against 13 enemies (IX stride 7, IY stride
+  10); an enemy can only pass the original's x test when
+  `(e0 - (b0 - 16)) mod 256 < 16`. The PACE-only `ann._a5c2_patch` runs that
+  window over the enemies four at a time with fixed-offset byte loads and sends
+  only the candidates to the original loop (a hit goes on at `$A5D1` exactly as
+  the original's test leaves the machine). `a5c2check.py` proves the window over
+  all 65,536 (bullet, enemy) bytes, reads the assembled patch for its constants
+  and exits, and its `--mutate` narrows the window by one (239 pairs escape).
+  `routest.py A5A2 --pace --fuzz --rand ...` over both a small range (many hits)
+  and the whole byte range (empty slots, wraps) covers the rest.
+- **The first scan version was slower than it looked.** After a candidate it
+  stayed in the slow loop for every later enemy (heavy calls ~24k). Re-entering
+  the fast pre-test after each candidate fixed that, and the gain still measured
+  only ~600 cycles a call: a scan that is cheap on the 90% case does not help the
+  calls that are heavy because bullets are in flight. Profile the heavy calls
+  separately before expecting a mean to move.
+- **Rejected, with numbers.** A fully unrolled scan (+424 B) failed placement
+  ("no placement": cold space); a group-of-four loop (+98 B) fit. Strip pieces of
+  eight rows (`NSROWS` 8) raised the halves over the line from 52 to 61 of 150 and
+  went back to four. A hidden menu in the shared runtime (+418 B) failed ("cold
+  chunk ... larger than a bank").
+- **Bytes before `RSEGE` are repeated in every cold bank, so the shared segment
+  is a budget in cold-bank capacity, not in ROM.** With 26 cold banks a cold bank
+  holds `0x8000 - runtime end` bytes of code; +418 runtime bytes failed, while
+  100-320 bytes of inline cold `ann.PATCH` code per feature fit. Move anything a
+  single caller runs (a one-time credit line, a hidden page) into a PATCH, and
+  write it with a labelled mini-assembler (`ann._asm`: `=name` labels, JMPs
+  relaxed to `B @$+d`; its size routine `_insn_size` must know `DATA`, or a jump
+  over inline text is mis-sized). Moving the title's credit line (`TCRED` and its
+  text, 62 bytes) out of the runtime gave every cold bank 62 bytes back
+  (runtime end `7D8A` -> `7D4C`). Variables a PATCH needs go in unused RAM and the
+  boot clear loop is widened to cover them (`LI R2,64`).
+- **A front-end key read can have two readers.** Time Pilot's option screen reads
+  keypad 1 (`$7006`) and, when that is empty or out of range, keypad 2 (`$700B`),
+  and the TI keyboard's digits reach both. Holding an 8 back for a hidden 8-3-8
+  code (patching only `$86C2`) did nothing: the game started on the second
+  read. Patch both reads (`$86C2` and `$86CC`) and gate the second on the same
+  state.
+- **A hidden page with a delayed ordinary choice.** The 8 of the code is held back
+  (read as no key) until the next key says whether it was the code: 60 ticks with
+  no further key, or any other digit, starts option 8 as before; every other
+  digit starts at once. The page is bare (SHIPS 1-9?, then LEVEL 1-4?, nothing
+  else on the screen), the option screen returns, and the choice is written into
+  the player structures (`(IX+5)` ships, `(IX+8)` stage; `$70BE` too for two
+  players) at the game start (`$8775`) and then cleared, so the next game is
+  normal. The stage counter wraps at `cp 5` (`$BED3`) and the era table has four
+  years, so this cartridge has FOUR stages (1910, 1940, 1970, 1985); the arcade's
+  fifth, the UFOs, is not in the ROM. `check838.py` drives it end to end in the
+  emulator (normal start 5 ships, stage 1; the whole page; two players; a lone 8;
+  8 then a wrong digit; keys outside the range) and its `--mutate` changes one
+  digit of the code.
+- **Result against the Coleco (seed 1, 7,000 ticks, `tickwin.py`).** Mean over 69 windows of 100 ticks: TI 1.11 frames a tick, Coleco 1.20; boss
+  windows (ticks 5900-6300) TI 1.20, Coleco 1.39. Seeds 1-6 at 1500 frames:
+  105.0 / 103.8 / 103.4 / 107.1 / 108.7 / 108.1% (round before: 104.5 / 103.5 /
+  103.2 / 107.2 / 108.3 / 107.2). The boss window's halves went from 26 and 33 of
+  75 over the line to 20 and 32 (means 92.9k/103.4k -> 90.6k/99.9k): a real but
+  small gain, not a removal of the boss's cost. The only windows where the TI is
+  clearly slower are the ones holding a game start (one tick of ~60 extra frames:
+  `gapprof.py` shows 60- and 62-frame ticks, 22% in the 16 KB fill `SPFL`, the rest
+  the BIOS pattern reflect loop; the Coleco's start is 30 frames).

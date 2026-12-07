@@ -190,6 +190,13 @@ build-time liveness check (`reglive.py`, `ann.NATIVE_EXACT`), the tick-based
 speed tool `cspeed.py`, the beam checks `flashcheck.py --raced` /
 `beamcheck.py`, scenario carts (`CV_SCENE`), and the vblank-committed VDP
 queue.  Its sections are defects that cost real time; check each.
+**For a loop paced in ticks, a character-drawn boss, or a hidden 838 page, see
+`Decompiled/TimePilot`** and `native-porting.md`'s Time Pilot sections: a pass
+is `4 + (halves over the line)` ticks (count halves over ~100,100 cycles with
+`passdist.py`/`passspike.py`/`callprof.py`, not mean cycles), PACE-only inline
+`ann.PATCH` natives with a proven-superset pre-test (`$A5C2`), the cold-bank
+budget (runtime bytes are repeated in every cold bank, so single-caller code
+stays inline), and a front-end page that has to patch both keypad reads.
 **Install the native OS7 library from `os7lib/`** (WRITER/PUTOBJ, TIME_MGR,
 TEST_SIGNAL, SOUND_MAN, PLAY_SONGS and the TI vblank sound player) in every
 such port before the first optimization round; its README is the checklist

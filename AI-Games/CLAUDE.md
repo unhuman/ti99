@@ -107,6 +107,18 @@ of that table first: Aztec's octopus (types 23-27) comes only from the pool
 room's builder, and checking the main generator alone denied it (§5F).
 Prove speed with passbench on matched screen hashes, not cycles per call.
 
+Time Pilot (2026-12-07): a loop paced in ticks (two waits per half) takes
+`4 + (halves over the line)` ticks, so count halves over about 100,100 cycles
+(`passdist.py`, `passspike.py`, `callprof.py`) rather than trusting a mean, and
+re-profile the HEAVY calls alone: a scan that is cheap on 90% of calls moved the
+over-line count by six passes of 75. Runtime bytes are repeated in every cold
+bank (26 here), so +418 bytes failed placement while 100-320 bytes of inline
+`ann.PATCH` code fit; keep single-caller code (a credit line, a hidden 838 page)
+out of the runtime. The option screen reads both keypads and the TI keys reach
+both, so a hidden code patches both reads. The cartridge's stage counter wraps
+at 4 (1910/1940/1970/1985); the arcade's UFO stage is not in the ROM. See CV2TI99
+`native-porting.md`, "Time Pilot: halves over the line".
+
 Parsec physical-Coleco correction (2026-10-25): read-address setup starts a
 VRAM prefetch. Allow the active-display access window before the first data
 read, not just the chip's internal setup delay. Native 18/19-T first reads
