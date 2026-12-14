@@ -50,7 +50,7 @@ class Translator:
         self.t = Trace(self.m, g.CODE[0], g.CODE[1]).run(seeds, stops=set(g.NATIVE))
         self.code = self.t.code
         self.codeb = self.t.code_bytes()
-        self.labels = set(self.t.labels) | set(seeds) | set(e for _, e in getattr(g, "REGION", {}).values())     # native loops jump to their exits
+        self.labels = set(self.t.labels) | set(seeds) | set(x for _, e in getattr(g, "REGION", {}).values() for x in (e if isinstance(e, tuple) else (e,)))     # native loops jump to their exits (one, or a tuple)
         self.subs = set(self.t.subs)
         self.smc = self.find_smc()
         self.uid = 0

@@ -88,6 +88,14 @@ run it.
    new gate gets a mutation self-test that rejects a real bad ROM. Run long
    suites against a frozen binary-plus-metadata bundle. New ports keep those
    bundles under `artifacts/snapshots/`; existing ports retain their paths.
+   **Scope each validation run to the code that changed** (the user, 2026-12-08:
+   "scope the validation runs only to areas of the code changed"): after a fix
+   or a native, run only the gates that cover it (its `routest`/mutation gates,
+   the placement or front-end gate it touches, one lockstep seed if the
+   translation changed) through a filter in the runner (`verify.py --only
+   'pattern,...'`), report the result as SCOPED, and run the whole suite once
+   before the ROM is called final or when a change cannot be scoped. See
+   `CV2TI99` §0 step 2.
 3. **Compare against the target automatically.** The target is the TI's
    measured rate in every phase within the established per-phase tolerance
    (never relaxed to accept a candidate), capped at the TI's rate (§7), with

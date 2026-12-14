@@ -133,7 +133,11 @@ def build(g, root, shared=0x0B00):
     nb2 = ncode + (1 if banked else 0) if banked2 else None
     banked3 = getattr(g, 'BANKED3', None) or []  # a third (NB3SEL), after the second
     nb3 = ncode + (1 if banked else 0) + (1 if banked2 else 0) if banked3 else None
-    nexec = ncode + (1 if banked else 0) + (1 if banked2 else 0) + (1 if banked3 else 0)        # banks that carry the shared segment
+    banked4 = getattr(g, 'BANKED4', None) or []  # a fourth (NB4SEL), after the third: entered through the third's stubs
+    nb4 = ncode + (1 if banked else 0) + (1 if banked2 else 0) + (1 if banked3 else 0) if banked4 else None
+    banked5 = getattr(g, 'BANKED5', None) or []  # a fifth (NB5SEL), after the fourth: entered like it (Aztec's N5GO)
+    nb5 = ncode + (1 if banked else 0) + (1 if banked2 else 0) + (1 if banked3 else 0) + (1 if banked4 else 0) if banked5 else None
+    nexec = ncode + (1 if banked else 0) + (1 if banked2 else 0) + (1 if banked3 else 0) + (1 if banked4 else 0) + (1 if banked5 else 0)        # banks that carry the shared segment
     ram = ram_image(g)
     # payload: the RAM regions (cleared at boot), less runs of 64+ zero bytes, cut into pieces.
     # Pieces fill the free tails of the code banks first, then payload banks, which carry only the
@@ -158,6 +162,8 @@ def build(g, root, shared=0x0B00):
     if banked: room.append([nbank, codeorg + nbres, 0x8000])
     if banked2: room.append([nb2, codeorg + g.NB2RES, 0x8000])
     if banked3: room.append([nb3, codeorg + g.NB3RES, 0x8000])
+    if banked4: room.append([nb4, codeorg + g.NB4RES, 0x8000])
+    if banked5: room.append([nb5, codeorg + g.NB5RES, 0x8000])
     pay = []; pbank = nexec; pdata = []
     for dst, n in spans:
         o = 0
@@ -200,6 +206,8 @@ def build(g, root, shared=0x0B00):
     if banked: L.append('NBSEL  EQU  >%04X' % sel(nbank))
     if banked2: L.append('NB2SEL EQU  >%04X' % sel(nb2))
     if banked3: L.append('NB3SEL EQU  >%04X' % sel(nb3))
+    if banked4: L.append('NB4SEL EQU  >%04X' % sel(nb4))
+    if banked5: L.append('NB5SEL EQU  >%04X' % sel(nb5))
     L += ['       BANK ALL,>6000', '       COPY "runtime65.a99"', '       COPY "game.a99"']
     L += ['ENTRYV BL   @FARJ', '       DATA L%04X,>%04X' % (g.ENTRY, sel(lbank['L%04X' % g.ENTRY])),
           'VBIENT BL   @FARJ', '       DATA L%04X,>%04X' % (g.VBI, sel(lbank['L%04X' % g.VBI])),
@@ -217,8 +225,13 @@ def build(g, root, shared=0x0B00):
     L.append('PAYT')
     L += ['       DATA >%04X,>%04X,>%04X,%d' % (sel(b), src, dst, (n + 1) // 2) for b, dst, n, src in pay]
     L += ['       DATA >6000,SPIMG,>8320,%d' % (len(spimg) // 2), '       DATA 0']
+    # g.BLOB_BANKED: blobs whose tables go in the banked natives' bank instead (their copier must select that bank
+    # before reading each entry, as Aztec's fe.a99 PCTPL does): the shared segment's room is every bank's.
+    nbblob = set(getattr(g, 'BLOB_BANKED', ()))
+    def blob_table(name, ents):
+        return [name] + ['       DATA >%04X,>%04X,%d' % (sel(b), src, k) for b, src, k in ents] + ['       DATA 0']
     for name, ents in blobt:
-        L.append(name); L += ['       DATA >%04X,>%04X,%d' % (sel(b), src, k) for b, src, k in ents] + ['       DATA 0']
+        if name not in nbblob: L += blob_table(name, ents)
     L.append('SPIMG'); L +=['       BYTE ' + ','.join('>%02X' % v for v in spimg[i:i + 16]) for i in range(0, len(spimg), 16)]
     L.append('ISLT')
     L += ['       DATA >%04X,>%04X,>%04X' % (s, e, (t - s) & 0xFFFF) for s, e, t in g.ISLANDS] + ['       DATA 0,>FFFF,K']
@@ -243,6 +256,8 @@ def build(g, root, shared=0x0B00):
     if banked:
         L += ['       BANK %d' % nbank, '       AORG >%04X' % codeorg] + ['       COPY "%s"' % f for f in banked]
         L += g.banked_lines() if hasattr(g, 'banked_lines') else []      # generated tables for them
+        for name, ents in blobt:
+            if name in nbblob: L += blob_table(name, ents)
         L += ['       EVEN', 'NBEND']
     if banked2:
         L += ['       BANK %d' % nb2, '       AORG >%04X' % codeorg] + ['       COPY "%s"' % f for f in banked2]
@@ -250,12 +265,19 @@ def build(g, root, shared=0x0B00):
     if banked3:
         L += ['       BANK %d' % nb3, '       AORG >%04X' % codeorg] + ['       COPY "%s"' % f for f in banked3]
         L += ['       EVEN', 'NB3END']
+    if banked4:
+        L += ['       BANK %d' % nb4, '       AORG >%04X' % codeorg] + ['       COPY "%s"' % f for f in banked4]
+        L += ['       EVEN', 'NB4END']
+    if banked5:
+        L += ['       BANK %d' % nb5, '       AORG >%04X' % codeorg] + ['       COPY "%s"' % f for f in banked5]
+        L += ['       EVEN', 'NB5END']
     L.append('       END')
     src = os.path.join(gen, 'gen.a99'); open(src, 'w').write('\n'.join(L) + '\n')
     shutil.copy(os.path.join(HERE, 'runtime65.a99'), gen)
     shutil.copy(os.path.join(root, 'src', 'game.a99'), gen)
-    for f in list(banked or ()) + banked2 + banked3: shutil.copy(os.path.join(root, 'src', f), gen)
-    open(os.path.join(gen, 'name.a99'), 'w').write("       BYTE %d\n       TEXT '%s'\n" % (len(g.NAME), g.NAME))
+    for f in list(banked or ()) + banked2 + banked3 + banked4 + banked5: shutil.copy(os.path.join(root, 'src', f), gen)
+    menu = getattr(g, 'MENU_NAME', g.NAME)        # the cartridge menu's text (the file can be named apart)
+    open(os.path.join(gen, 'name.a99'), 'w').write("       BYTE %d\n       TEXT '%s'\n" % (len(menu), menu))
     mem, sym = asm65.assemble(src)
     if sym['SHEND'] > codeorg: raise SystemExit('shared segment ends at >%04X, past >%04X: raise shared=' % (sym['SHEND'], codeorg))
     bad = [n for n, a in addr.items() if sym.get(n.upper()) != a + codeorg]
@@ -265,10 +287,12 @@ def build(g, root, shared=0x0B00):
     if banked and sym['NBEND'] > codeorg + nbres: raise SystemExit('banked natives end at >%04X, past >%04X: raise NBRES' % (sym['NBEND'], codeorg + nbres))
     # NBRES is counted from codeorg, which moves up as the shared segment grows: the bank's end is a
     # separate limit (an AORG past >7FFF assembled without complaint and cut the title's code off).
-    for n in ('NBEND', 'NB2END', 'NB3END'):
+    for n in ('NBEND', 'NB2END', 'NB3END', 'NB4END', 'NB5END'):
         if n in sym and sym[n] > 0x8000: raise SystemExit('%s at >%04X: the natives no longer fit their bank (shared ends >%04X)' % (n, sym[n], sym['SHEND']))
     if banked2 and sym['NB2END'] > codeorg + g.NB2RES: raise SystemExit('second natives bank ends at >%04X, past >%04X: raise NB2RES' % (sym['NB2END'], codeorg + g.NB2RES))
     if banked3 and sym['NB3END'] > codeorg + g.NB3RES: raise SystemExit('third natives bank ends at >%04X, past >%04X: raise NB3RES' % (sym['NB3END'], codeorg + g.NB3RES))
+    if banked4 and sym['NB4END'] > codeorg + g.NB4RES: raise SystemExit('fourth natives bank ends at >%04X, past >%04X: raise NB4RES' % (sym['NB4END'], codeorg + g.NB4RES))
+    if banked5 and sym['NB5END'] > codeorg + g.NB5RES: raise SystemExit('fifth natives bank ends at >%04X, past >%04X: raise NB5RES' % (sym['NB5END'], codeorg + g.NB5RES))
     if sym['BOOTE'] > PAYORG: raise SystemExit('START reaches >%04X before selecting bank 0; payload banks start at >%04X' % (sym['BOOTE'], PAYORG))
     for b in range(nb):
         for a, v in mem['ALL'].items():

@@ -25,8 +25,9 @@ class Lock:
         for pc, (b, a) in sorted(info['insn'].items()):    # (CLC, SEC, CLD ... emit nothing and share the next one's)
             self.at.setdefault((b, a), []).append(int(pc, 16))
         self.pend = []
+        self.watch = {}                         # {6502 address: times reached}, filled by step()
         self.natives = set(a for a in g.NATIVE if a < 0xC000)
-        self.region = {a: e for a, (_, e) in getattr(g, 'REGION', {}).items()}     # loops the TI runs natively: start -> exit
+        self.region = {a: set(e if isinstance(e, tuple) else (e,)) for a, (_, e) in getattr(g, 'REGION', {}).items()}     # loops the TI runs natively: start -> exits
         self.addrs = set(a for _, a in self.at)
         self.codeorg = info['codeorg']
         self.hist = collections.deque(maxlen=24)
@@ -85,9 +86,10 @@ class Lock:
     def step(self):
         r = self.ref
         pc0 = r.pc
+        if pc0 in self.watch: self.watch[pc0] += 1     # coverage the caller asked for (6502 addresses)
         r.step()
         if pc0 in self.region:                  # a native loop: the 6502 runs it to its exit
-            while r.pc != self.region[pc0]: r.step()
+            while r.pc not in self.region[pc0]: r.step()
         while r.pc >= 0xC000: r.step()          # OS services done in Python
         while r.pc in self.natives:             # a routine the TI runs natively: let the 6502 run it to its return
             s0 = r.s; ret = ((r.m[0x101 + s0] | r.m[0x102 + s0] << 8) + 1) & 0xFFFF
@@ -153,3 +155,7 @@ class Lock:
                 (t.pressed.discard if ev[1] & bit else t.pressed.add)(name)
         elif kind == 'trig':
             r.trig = ev[1]; (t.pressed.discard if ev[1] else t.pressed.add)('J1FIRE')
+        elif kind == 'poke':                    # a 6502 byte set on both machines (a game state random play cannot reach)
+            r.m[ev[1]] = ev[2]; a = self.g.ti_addr(ev[1], 0)
+            if 0x8300 <= a < 0x8400: t.scratch[a - 0x8300] = ev[2]
+            else: t.exp[a] = ev[2]

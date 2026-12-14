@@ -1001,6 +1001,10 @@ native scans.**
   there too, marked as such, so it is not tried again blind. Update the
   file in the same change as the work, like `DESIGN.md`.
 
+**Scope validation to the code that changed (user, 2026-12-08).** After a fix or a native, run only the gates that cover what changed (`tools/gates.py` with
+a name filter, or the gate commands directly, in parallel), report the result as scoped, and run the whole set once before a cart is called final or when
+the change cannot be scoped (the translator, a runtime every routine shares). See `CV2TI99` §0 step 2.
+
 ## 7. Open work
 
 In this order, for Aztec and so for the pipeline:
