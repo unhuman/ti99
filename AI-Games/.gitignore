@@ -16,3 +16,12 @@ games/KeystoneKapers/src/*.unopt.a99
 games/KeystoneKapers/src/*.unopt.txt
 games/KeystoneKapers/src/*.branches.json
 !.claude/skills/CV2TI99/os7lib/*.a99
+
+# Generated TI-99/4A module images (Classic99 GameBase .ctg exports of the
+# games' carts, all written by one export run) and local Windows shortcuts.
+games/*.ctg
+*.lnk
+
+# Keystone Kapers build output (the NES series builds and their logs), like
+# every other game's build/ folder.
+games/KeystoneKapers/build/
