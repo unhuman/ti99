@@ -17,8 +17,12 @@ description: >-
   TMS9900 code that uses the TI's architecture (the translation stays as the
   oracle). A playable translation is an intermediate build;
   completion requires measured performance and a resolved bottleneck audit,
-  without a separate optimization request. Load before starting or changing
-  any ColecoVision-to-TI port (Decompiled/CVZaxxon is the worked example).
+  without a separate optimization request. The distilled Time Pilot playbook
+  (default-playbook.md: ranking by what costs ticks, the technique catalogue,
+  mutation-proved fast paths, placement by the TI's own heat, fidelity audits,
+  PACE-gated TI-only changes) is applied by default on every task. Load before
+  starting or changing any ColecoVision-to-TI port (Decompiled/CVZaxxon and
+  Decompiled/TimePilot are the worked examples).
 ---
 
 # CV2TI99: ColecoVision → TI-99/4A
@@ -32,6 +36,20 @@ binaries only; generated assembly, symbols, logs, reports, captures and saved
 experiments go under `artifacts/`. Read [build artifact layout](build-artifacts.md)
 before copying template tooling. Existing projects and historical example paths
 stay unchanged unless the user explicitly requests a migration.
+
+> **DEFAULT PLAYBOOK (user, 2026-12-11: "ensure the skill applies them by default
+> when running"): read [default-playbook.md](default-playbook.md) at the start of
+> EVERY task under this skill and follow it without being asked.** It is the
+> distilled order of work from Time Pilot's rounds (a)-(ae): install the kit of
+> measurement/placement/gate tools in the port, baseline both carts in the same
+> run, rank by what costs ticks (`overmix`, `loopprof`, `passspike`, the
+> `whatif` counterfactual), apply the technique catalogue in order (free entries
+> first, object-major register loops, constants generated from the ROM, closed
+> forms, deferred recomputation, local native slow paths), prove every fast path
+> with a mutation that must fail, place code by the TI's own heat, audit
+> fidelity (idle blanking, difficulty, sprite end marker, sound at the chip),
+> gate every TI-only look on PACE with the display off, and qualify before
+> hand-back. A round that skips a step of it is incomplete.
 
 **Optimization is mandatory during the initial port.** Read §0 before choosing
 the runtime, renderer and memory layout. A working translation is an intermediate
@@ -272,7 +290,36 @@ require rebuilding unchanged cartridges.
    benchmarks only when no suite is running, one at a time: their counts
    are deterministic, but a busy host makes them slow. See checker-design
    §5C for the general rule.
-3. **Optimize automatically, including the first port.** Measure against
+   **Scope every validation run to the code that changed (the user, 2026-12-08,
+   said it twice: "isolate the tests run to only verify those fixes" and
+   "as you validate, please scope the validation runs only to areas of the code
+   changed").** After a fix, a native or a placement change, run only the
+   gates that cover what that change touches, and say which gates you chose and
+   why: the routine's own `routest` and mutation gates for a native; the
+   placement and bank-rule gates for a layout change (Time Pilot: `placecheck`,
+   `bdscheck`, `fastfarcheck`); the screen's gate for a front-end patch
+   (`govercheck`); one lockstep seed when the translation or its chunking
+   changed. The runner must support it: `verify.py --only 'pattern,...'`
+   (fnmatch on check names, `--list` previews) writes a SCOPED report and the
+   last line says the whole suite was not run. Rules:
+   - a scoped run is the default after every change; the full suite runs once,
+     before a cart is called final or handed over as qualified, and when a change
+     cannot be scoped (the translator, runtime code every routine shares, build
+     layout rules that move all code);
+   - report a scoped PASS as scoped, with the check count, and say that the
+     full suite is pending; never as the suite's result;
+   - a new gate and its mutation gates are scoped runs too: run them alone,
+     in parallel, not inside the suite;
+   - run each gate in its own process in parallel, as above, and list orphaned
+     emulator processes (dead parent, hours of CPU) before timing anything.
+   Measured at Time Pilot round (q): 36 scoped checks took 4 minutes of wall time
+   (3,412 CPU-s); the 152-check suite is ~7.3 CPU-hours. A runner without the
+   filter gets one (about ten lines in Time Pilot's `verify.py`).
+
+3. **Optimize automatically, including the first port.** Run
+   [default-playbook.md](default-playbook.md)'s round procedure (§2 baseline of both
+   carts in one run, §3 ranking by ticks, §4 techniques in order, §5-§6 contract and
+   mutation-proved gates, §7 placement, §8 accept/record). Measure against
    original elapsed gameplay speed and the agreed presentation cadence, with
    the same pass-keyed input and no unapproved fidelity regression. Record
    completed updates, complete pictures, movement/scroll progress, deadline
@@ -528,6 +575,22 @@ On the TI this looks like a hang. In every port:
   return to the option screen**; keep `*` (SHIFT 8) as "play again" if the
   original had it. Require a fresh press (the fire button is usually still held
   from play: clear the field / wait for a release first).
+- **How to make "fire or a key leaves the game-over screen" work (Time Pilot, 2026-12-08; the user asked for it
+  again after a port shipped without it).** Three things the first version got wrong:
+  1. **Use a flag of your own for "everything has been up".** The original's armed state (a stacked carry in Time
+     Pilot) was already set when the loop was entered, and the fire button is normally still down from play, so a
+     press that counts at once dismisses the screen before it is seen. Clear the flag when the screen starts, set
+     it on the first pass that sees every fire button and key up, and accept a press only with it set.
+  2. **Show the screen for a minimum time (2 seconds).** A player tapping fire as the ship dies arms the loop in one
+     idle pass and leaves with the next tap. Use the loop's own countdown (Time Pilot: `CI R2,>1BA8`, 120 of 7200
+     frames elapsed), not a new counter.
+  3. **Test it with the button down when the screen comes, then released, then pressed**, plus a press in the first
+     two seconds, a digit, FCTN 9, the original's own keys, the timeout (cut the countdown in the emulator) and a
+     new game afterwards; and add the PACE-off mutation (the original's behaviour must fail those checks).
+     `Decompiled/TimePilot/tools/govercheck.py` is a template. Count a blank display only before the exit: the
+     selection screen blanks briefly while it rebuilds itself.
+  Reuse the original's own exit (load the key code it tests and jump to the instruction that tests it) rather than
+  writing a new jump: its register swap and parity handling come with it.
 - **Option screen idle blanking**: find the BIOS/cart timeout that writes VDP
   register 1 with the display bit clear (Zaxxon `$C1C3`: `$82` into register 1,
   black into register 7) and remove it.
@@ -558,7 +621,8 @@ On the TI this looks like a hang. In every port:
 
 ## 5. Speed
 
-This section is the menu for §0's optimization loop, which runs on its own.
+This section is the menu for §0's optimization loop, which runs on its own;
+[default-playbook.md](default-playbook.md) is the ordered procedure that uses it (read it first).
 Read `native-porting.md` (the measured budget, the porting process, the
 tools and the rules) and `optimization.md` before optimizing. Summary of what paid off in Zaxxon,
 largest first: native BIOS sound/poller/VRAM routines and the game's NMI glue;
