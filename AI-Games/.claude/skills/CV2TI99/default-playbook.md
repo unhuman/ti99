@@ -156,6 +156,12 @@ for hard-coded `$88E1`-style addresses first. The kit, by job:
 - Mutation byte strings that name a label are built from the build's equates (`verify.py EQU()`); a mutant built from
   the same word on both sides is a no-op; a probe constant must be reachable by the loop stride.
 - Write generated assembly with an undefined-label check where it is generated (xas99 reported it 30 minutes in).
+- **A control or oracle run that observes nothing fails for the wrong reason.** A sound gate's PACE = 0 control run from
+  boot never reached a shot (the original start tune outlasted the run, a pass was 12 frames, a 5-frame fire hold fired
+  nothing) and "failed" the lowered-pitch requirement with no sound to compare. Zero PACE only for the window under
+  test, hold the input long enough for the original's speed, and make "nothing observed" exit 1, never a pass or a catch.
+  A TI-only sound change is made at the chip write (`SCHAN`) when the song data is shared with the oracle, behind PACE,
+  with a build switch whose off position rebuilds the old ROM byte for byte (Time Pilot round (ag)).
 
 ## 7. Placement, banks and the shared segment
 
