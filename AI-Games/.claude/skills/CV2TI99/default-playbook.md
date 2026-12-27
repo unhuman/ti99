@@ -191,6 +191,19 @@ for hard-coded `$88E1`-style addresses first. The kit, by job:
 - A saved copy named `..._c.bin`, `..._d.bin` or `..._g.bin` is not loaded as the cartridge by Classic99: stage it
   under a name ending in 8 (`tools/launch-classic99.ps1` does).
 
+- **Before rewriting anything, check that placement is not wasting what it has (Time Pilot, 2026-12-25: -3% of a half
+  for no new game code).** (1) Reserve real branch sizes, not the long form of every branch (`tight_size`: 1.8 KB back,
+  and margins that "did not place" did). (2) Re-record the heat after every few rounds: a 17-day-old profile knew none
+  of the newer routines. Record it on other seeds than the benchmark's. (3) A cold caller needs `CALLSV` only when the
+  hot routine can leave another bank selected; prove the rest bank-neutral over their whole closure, prove it again
+  after placement, and gate it at run time (`neutralcheck.py`).
+- **A generic routine for a settings menu is measured at the DEFAULT setting.** Time Pilot's speed options became the
+  default and quietly cost 12% of the loop. Generate a straight-line path for the default from the same tables, keep
+  the generic one for the rest, and check it call by call against the rule.
+- Rare hand-written code (key decode, debounce) does not belong in the shared segment: a spare bank that carries the
+  shared segment plus that code holds it at 1x. Make the overflow of every special bank a build error; the listing
+  parser drops bytes past >7FFF in silence.
+
 ## 8. Measure, accept, record
 
 - Accept a native only if the ticks (or the over-line halves) improve beyond the noise floor on every stage or
