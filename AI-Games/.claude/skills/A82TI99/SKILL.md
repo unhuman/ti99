@@ -1032,6 +1032,11 @@ native scans.**
 - **After a translator change, build the other ports with the old and the new one in scratch copies** and compare the carts byte for byte. Delete the copied carts first,
   or a failed build compares two copies of the same old file.
 - **Two games at once:** a launcher that stops every Classic99 stops the user's. `Ultima2/tools/launch-classic99.ps1` only starts its own.
+- **A hi-res Atari picture may use dot stripes as colour** (Ultima II, 2026-12-30). `01 01` and `10 10` pairs are two solid colours on an NTSC TV and stripes on the TI.
+  An exact dot-for-dot comparison passes and the user sees "super-pixelated" art. Render a TV view of the tiles first. Fill both dots of a pair in one-colour areas (water, trees, brick);
+  elsewhere close only one-dot holes, so outlines keep full resolution (`gen.smooth`). Put the same rule in the checker's expectation and keep comparing every point.
+- **Compose a line-drawn view in RAM and send only cells with ink**, new or old: 256 -> 199 ms a dungeon command, and no black flash between views.
+- **A second game of a series: compare its typing screens with the first one key by key** (cursor when a field is full, ENTER, ranges, DEL back a line) before handing it over.
 
 ## 6. Working practice
 
