@@ -48,7 +48,7 @@ class Translator:
         self.g = g; self.m = g.MEM
         self.ijmp = g.IJMP
         seeds = list(g.SEEDS) + [t for v in self.ijmp.values() for t in v]
-        self.t = Trace(self.m, g.CODE[0], g.CODE[1]).run(seeds, stops=set(g.NATIVE))
+        self.t = Trace(self.m, g.CODE[0], g.CODE[1], getattr(g, 'INLINE', ())).run(seeds, stops=set(g.NATIVE))
         self.code = self.t.code
         self.codeb = self.t.code_bytes()
         self.labels = set(self.t.labels) | set(seeds) | set(x for _, e in getattr(g, "REGION", {}).values() for x in (e if isinstance(e, tuple) else (e,)))     # native loops jump to their exits (one, or a tuple)
@@ -57,6 +57,7 @@ class Translator:
         self.uid = 0
         self.succ = {}; self.build_cfg()
         self.live = self.liveness()
+        self.dec = self.decimal()
         self.warn = []
 
     # ---- analysis ----------------------------------------------------------
@@ -68,6 +69,7 @@ class Translator:
         for pc, n in self.code.items():
             if n == 3 and (pc + 1 in written or pc + 2 in written) and pc not in self.g.SMC_IGNORE:
                 mn, am = OPS[self.m[pc]]
+                if pc in self.g.PATCH: continue
                 if mn in ('JMP', 'JSR'): raise XError('self-modified %s at %04X: annotate it' % (mn, pc))
                 out[pc] = (pc + 1, pc + 2)
         return out
@@ -76,7 +78,7 @@ class Translator:
 
     def operand(self, pc):
         n = self.code[pc]
-        return self.m[pc + 1] | (self.m[pc + 2] << 8 if n == 3 else 0)
+        return self.m[pc + 1] | (self.m[pc + 2] << 8 if n >= 3 else 0)
 
     def build_cfg(self):
         m = self.m
@@ -120,7 +122,7 @@ class Translator:
                 elif mn == 'JSR':
                     tgt = self.operand(pc)
                     a = after[pc]            # placeholder, recomputed below from the successor
-                    nx = pc + 3
+                    nx = pc + code[pc]
                     a = before.get(nx, frozenset())
                 else:
                     a = frozenset().union(*[before[s] if s in before else frozenset(natlive.get(s, ())) for s in self.succ[pc]]) if self.succ[pc] else frozenset()
@@ -140,6 +142,26 @@ class Translator:
         self.before = before
         return after
 
+    def decimal(self):
+        """The D flag before each instruction (0/1), followed through the code; a mixed state is an error where ADC or SBC reads it."""
+        st = {}
+        if not any(self.ins(p)[0] == 'SED' for p in self.code): return st
+        todo = [(p, 0) for p in self.labels if p in self.subs or p in self.g.SEEDS]
+        while todo:
+            p, d = todo.pop()
+            while p in self.code and d not in st.setdefault(p, set()):
+                st[p].add(d); mn = self.ins(p)[0]
+                if mn == 'SED': d = 1
+                elif mn == 'CLD': d = 0
+                if mn == 'JSR' and d and self.operand(p) not in getattr(self.g, 'NATIVE', {}): todo.append((self.operand(p), d))
+                s = self.succ[p]
+                for q in s[1:]: todo.append((q, d))
+                if not s: break
+                p = s[0]
+        for p, v in st.items():
+            if self.ins(p)[0] in ('ADC', 'SBC') and len(v) > 1: raise XError('decimal and binary both reach %04X' % p)
+        return {p: 1 for p, v in st.items() if v == {1}}
+
     # ---- operand mapping ---------------------------------------------------
     def lab(self, a): return 'L%04X' % a
 
@@ -148,7 +170,8 @@ class Translator:
 
     def cell(self, a, pc):
         """TMS operand for a static 6502 byte address."""
-        return '@>%04X' % self.g.ti_addr(a, pc)
+        r = self.g.ti_addr(a, pc)
+        return '@' + r if isinstance(r, str) else '@>%04X' % r
 
     def resolve(self, pc, store=False):
         """-> (kind, prep, S, mode).  kind: imm | mem | ptr | hw.  prep computes R0 for ptr."""
@@ -222,6 +245,7 @@ class Translator:
                 out += self.protect(pro) if self.before[pc] else pro
             if pc in self.labels: out.append(('LABEL', self.lab(pc)))
             out.append('* %04X %s' % (pc, disasm(self.m, pc)[1]))
+            if pc in getattr(g, 'PRE', {}): out += g.PRE[pc]
             if pc in g.NATIVE:
                 out.append('B    @%s' % g.NATIVE[pc]); cur = None; continue
             if pc in g.PATCH: out += g.PATCH[pc]
@@ -280,6 +304,7 @@ class Translator:
         if mn == 'JSR':
             self.flush_c(out, 'C' in self.before[pc])
             tg = self.operand(pc)
+            if tg in getattr(g, 'INLINE', ()): out += g.inline(pc, self.m[pc + 3:pc + self.code[pc]], tg); self.nzsrc = None; return
             out.append(("CALL", tg, g.NATIVE[tg]) if tg in g.NATIVE else ("CALL", tg)); self.nzsrc = None
             return
         if mn == 'RTS':
@@ -287,8 +312,8 @@ class Translator:
             out.append(('RET', bool(live))); return
         if mn == 'RTI': out.append('B    @IRET'); return
         if mn in ('CLC', 'SEC'): self.ck = int(mn == 'SEC'); return
-        if mn in ('CLD', 'NOP', 'CLI', 'SEI') or (mn == 'TXS' and pc in g.SKIP): return
-        if mn in ('SED', 'BRK', 'PHP', 'PLP', 'TSX', 'TXS', 'CLV'): raise XError('%s at %04X is not supported' % (mn, pc))
+        if mn in ('CLD', 'SED', 'NOP', 'CLI', 'SEI') or (mn == 'TXS' and pc in g.SKIP): return
+        if mn in ('BRK', 'PHP', 'PLP', 'TSX', 'TXS', 'CLV'): raise XError('%s at %04X is not supported' % (mn, pc))
 
         # --- implied register instructions
         if mn in ('TAX', 'TAY', 'TXA', 'TYA'):
@@ -353,6 +378,11 @@ class Translator:
             self.nzsrc = 'A'; return
         if mn in ('ADC', 'SBC'):
             if 'V' in live: raise XError('V from %s at %04X' % (mn, pc))
+            if pc in self.dec:
+                if live & {'N', 'Z'}: raise XError('N or Z from decimal %s at %04X' % (mn, pc))
+                self.flush_c(out, True); self.nzsrc = None      # C is in the status register: MOVB and BL leave it alone
+                out += ['MOVB %s,R5' % ('@BTAB+%d' % S if kind == 'imm' else S), 'BL   @BCD%s' % mn]
+                return
             add = mn == 'ADC'; ck = self.ck; self.ck = None; self.nzsrc = 'A'
             src = '@BTAB+%d' % S if kind == 'imm' else S
             if ck is not None and ck == (0 if add else 1):

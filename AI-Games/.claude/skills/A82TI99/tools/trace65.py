@@ -4,8 +4,8 @@ from m6502 import OPS, LEN, STORES, RMW
 
 
 class Trace:
-    def __init__(self, mem, lo=0x0200, hi=0xC000):
-        self.m = mem; self.lo = lo; self.hi = hi
+    def __init__(self, mem, lo=0x0200, hi=0xC000, inline=()):
+        self.m = mem; self.lo = lo; self.hi = hi; self.inline = inline     # inline: subroutines whose JSR is followed by a string up to a 0
         self.code = {}                 # pc -> length
         self.labels = set()            # branch/jump/call targets and entries
         self.subs = set()              # JSR targets
@@ -27,7 +27,15 @@ class Trace:
                 v = m[pc + 1] | (m[pc + 2] << 8 if n == 3 else 0)
                 if am in ('abs', 'abx', 'aby', 'zp', 'zpx', 'zpy', 'izx', 'izy') and mn not in ('JMP', 'JSR'):
                     self.refs[v].append((pc, 'w' if mn in STORES else 'rw' if mn in RMW else 'r', am))
-                if mn == 'JSR': todo.append(v); self.labels.add(v); self.subs.add(v)
+                if mn == 'JSR':
+                    todo.append(v); self.labels.add(v); self.subs.add(v)
+                    if v in self.inline:
+                        if callable(getattr(self.inline, 'get', None)) and self.inline.get(pc): n = self.inline[pc]     # {pc: length} where the string has no end
+                        else:
+                            while m[pc + n]: n += 1
+                            n += 1
+                        self.code[pc] = n
+                        if n < 0: self.code[pc] = -n; break
                 elif mn == 'JMP':
                     if am == 'ind': self.ind.append((pc, v))
                     else: todo.append(v); self.labels.add(v)

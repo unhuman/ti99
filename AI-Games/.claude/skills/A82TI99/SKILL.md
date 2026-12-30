@@ -114,11 +114,14 @@ is what makes X and Y cheap.
   self-modified JMP/JSR needs an annotation.
 - `JMP (vec)` dispatches through a table of targets (static scan for
   `LDA #lo / STA vec / LDA #hi / STA vec+1`, plus what `ptrsites.py` saw).
-- Not supported, and reported at translate time: decimal mode, PHP/PLP, TSX,
+- Decimal mode: the D flag is followed through the code (`decimal()`); `ADC`/`SBC` under it call `BCDADC`/`BCDSBC` (`tools/bcd65.inc`, put it in the
+  game's source). Code reached in both modes, or N/Z read after a decimal sum, stops the build. Digits above 9 give other results than the 6502.
+- Text after a `JSR` that the routine reads through its return address: annotation `INLINE` (length rule) and `g.inline()`, which writes the call.
+- Not supported, and reported at translate time: PHP/PLP, TSX,
   BIT that needs both N and Z, zero-page index wrap, `(zp,X)`.
 
 `insntest65.py` checks random snippets (with a flag observer, inside and
-outside subroutines) against the reference CPU. Run it after every translator
+outside subroutines, and decimal sums) against the reference CPU. It is slow: run several seeds at once with `COUNT=60`. Run it after every translator
 change; it exits nonzero on a mismatch.
 
 ## 5. TI side
@@ -1013,6 +1016,22 @@ native scans.**
   maps with the odd combinations forced, not on an open corridor.
 - **A native game can be too fast to steer, and an average hides it.** Work per key said 4x the Atari; one step on open floor was 6x (2.4 frames against
   14.4). Time single steps, then pace only a held direction: a new press or another direction counts at once (`walk-*`, 7 frames a step).
+
+### 5I. A disk game in plain 6502, sharing a sister port's features (Ultima II, 2026-12-30)
+
+`Decompiled/Ultima2`: main program translated and run from RAM, one overlay area, natives in cart bank 0, 256 KB. Help, typing, save and movement came from Ultima I.
+- **Compare pictures, not only memory.** Lockstep on memory was clean while dungeon monsters were drawn in scattered pieces (`SZC` with the mask the wrong way round) and
+  a map tile in view lost its pattern. `lock.py -pics` compares every map cell and every dungeon point after each command.
+- **Patterns handed out on demand need a crowd test.** The last screen third holds 30 tile kinds. The test for "still in use" loaded a byte without clearing the
+  register first, so tiles in view were given up. It shows only with more than 30 kinds in two rows: fill the view with random tiles (`-zoo`), with mutants.
+- **A native's exit state is part of its contract:** A, X, Y and carry as the original leaves them, where the game reads them. Three print and draw routines leave carry set.
+- **Lines on the bitmap:** flat ones by whole bytes, upright ones a cell at a time, slanted ones with a stepped address: a dungeon command from 468 to 267 ms, to the point the same.
+- **An effect drawn as a toggle (XOR) can outlive its scene.** The hit star stood through the ending. Ordinary play cleans it up, so its mutant passed there: play the ending in a gate.
+- **A test must show that it did what it says.** The time gate test first planted the wrong tile and passed. Print the eras, places, pictures and looks counted.
+- **A time limit in a check goes blind on a busy computer.** Three soak mutants passed because no look was reached in their seconds. Ask for a number of looks.
+- **After a translator change, build the other ports with the old and the new one in scratch copies** and compare the carts byte for byte. Delete the copied carts first,
+  or a failed build compares two copies of the same old file.
+- **Two games at once:** a launcher that stops every Classic99 stops the user's. `Ultima2/tools/launch-classic99.ps1` only starts its own.
 
 ## 6. Working practice
 

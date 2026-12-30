@@ -55,6 +55,15 @@ def build(rnd, count):
         if rnd.random() < 0.25: seq = bytes([rnd.choice((0x18, 0x38))]) + seq           # CLC / SEC first
         use_sub = rnd.random() < 0.15
         obs = rnd.choice(list(BR) + [None])
+        if rnd.random() < 0.15:           # decimal sums: SED, CLC or SEC, one to three ADC or SBC, CLD. Only C and A are defined after them
+            seq = bytes([0xF8, rnd.choice((0x18, 0x38))])
+            for _ in range(rnd.choice((1, 2, 3))):
+                while True:
+                    i = rand_insn(rnd)
+                    if OPS[i[0]][0] in ('ADC', 'SBC') and OPS[i[0]][1] in ('zp', 'imm', 'abs', 'abx', 'aby'): break
+                if OPS[i[0]][1] == 'imm': i = bytes([i[0], int('%d' % rnd.randint(0, 99), 16)])     # digits over 9 are undefined on the 6502
+                seq += i
+            seq += b'\xd8'; obs = rnd.choice(('BCS', 'BCC', None)); use_sub = False
         start = pc
         tail = (2 + 12) if obs else 6
         if use_sub:        # JSR S / observer ... S: seq / RTS
@@ -87,6 +96,7 @@ def run_round(rnd, count, cases, work):
     lines += ['ZPMAP  ANDI R4,>00FF', '       AI   R4,>82A0', '       RT']
     lines += ['IRET   JMP  IRET', 'PTRMAP JMP  PTRMAP', 'PTRST  JMP  PTRST', 'SCRST  JMP  SCRST', 'BTAB']
     lines += ['       BYTE ' + ','.join('>%02X' % v for v in range(i, i + 16)) for i in range(0, 256, 16)]
+    lines.append(open(os.path.join(HERE, 'bcd65.inc')).read())
     lines.append('       END')
     src = os.path.join(work, 'insn.a99'); open(src, 'w').write('\n'.join(lines) + '\n')
     img, sym = asm65.assemble(src)
@@ -95,17 +105,18 @@ def run_round(rnd, count, cases, work):
     fails = 0
     for start, ends, seq, obs, use_sub in tests:
         for _ in range(cases):
-            c = CPU(); c.m[:] = mem
+            c = CPU(); c.m[:] = mem; dec = seq[0] == 0xF8
+            byte = (lambda: rnd.randint(0, 9) * 16 + rnd.randint(0, 9)) if dec else (lambda: rnd.randint(0, 255))
             t = base.TI99(bytes(8192), b'', [bytearray(8192)])
             for a, v in code.items(): t.exp[a] = v
             for a in range(ORG6, 0x6000): t.exp[a - ORG6 + 0xE000] = mem[a]
-            for a in range(0x80, 0x100): c.m[a] = t.scratch[0x20 + a - 0x80] = rnd.randint(0, 255)
+            for a in range(0x80, 0x100): c.m[a] = t.scratch[0x20 + a - 0x80] = byte()
             for a in range(0x80, 0xE0, 2):                       # pointers into the data area
                 p = rnd.randint(0x300, 0x1A00); c.m[a] = p & 255; c.m[a + 1] = p >> 8
                 t.scratch[0x20 + a - 0x80] = p & 255; t.scratch[0x21 + a - 0x80] = p >> 8
-            for a in range(0x200, 0x1E00): c.m[a] = t.exp[a + 0x2000] = rnd.randint(0, 255)
+            for a in range(0x200, 0x1E00): c.m[a] = t.exp[a + 0x2000] = byte()
             for a in range(0x1E0, 0x200): c.m[a] = t.exp[0x3F00 + a - 0x1E0] = rnd.randint(0, 255)
-            A = rnd.choice((0, 1, 0x7F, 0x80, 0xFF, rnd.randint(0, 255))); X = rnd.randint(0, 0x10); Y = rnd.randint(0, 0x10)
+            A = rnd.choice((0, 1, 0x7F, 0x80, 0xFF, rnd.randint(0, 255))); A = byte() if dec else A; X = rnd.randint(0, 0x10); Y = rnd.randint(0, 0x10)
             C = rnd.randint(0, 1); nz = rnd.choice((A, X, Y))     # N/Z describe one of the registers
             c.a, c.x, c.y, c.c, c.zr, c.ng = A, X, Y, C, nz, nz; c.s = 0xEF; c.pc = start
             t.wp = 0x8300; t.pc = sym['L%04X' % start]
@@ -155,6 +166,6 @@ if __name__ == '__main__':
     os.makedirs(work, exist_ok=True)
     rnd = random.Random(seed); total = bad = 0
     for _ in range(rounds):
-        n, f = run_round(rnd, 200, 12, work); total += n; bad += f
+        n, f = run_round(rnd, int(os.environ.get("COUNT", 200)), 12, work); total += n; bad += f
     print('%d snippets, %d failed' % (total, bad))
     sys.exit(1 if bad else 0)
