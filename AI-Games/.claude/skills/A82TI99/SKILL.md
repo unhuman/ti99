@@ -115,7 +115,7 @@ is what makes X and Y cheap.
 - `JMP (vec)` dispatches through a table of targets (static scan for
   `LDA #lo / STA vec / LDA #hi / STA vec+1`, plus what `ptrsites.py` saw).
 - Not supported, and reported at translate time: decimal mode, PHP/PLP, TSX,
-  the V flag, BIT that needs both N and Z, zero-page index wrap, `(zp,X)`.
+  BIT that needs both N and Z, zero-page index wrap, `(zp,X)`.
 
 `insntest65.py` checks random snippets (with a flag observer, inside and
 outside subroutines) against the reference CPU. Run it after every translator
@@ -980,6 +980,39 @@ native scans.**
   zero page must go through `ti_addr` **and** the scratchpad (`t.scratch`
   for `>8300`-`>83FF`, as vidcheck's `rd8`): `t.exp` there reads zeros, and
   an 838 probe "proved" a working cheat broken in both old and new builds.
+
+### 5G. A game that is busy every frame (Star Raiders, 2026-12-29)
+
+`Decompiled/StarRaiders`: 8 KB cartridge, no waiting loops, 5 players and 44 star pixels a pass. 86-116% of the Atari's loop rate.
+- **Skip the picture, not the pass.** When behind, up to two passes of three draw no stars. Motion of the players, collisions, sound, input and the sprites run
+  every pass; the stars' velocity and turns are saved up for the next picture. This gave the turn and combat scenes most of their speed.
+- **Lockstep cannot run such a mode, so it needs its own gates.** The first cart that skipped passes hung (a loop on a tick count that was 0) with lockstep
+  clean. Compare a skipping cart with an exact one on the same flight (`pacecheck.py`), and soak the production mode.
+- **Compare the hardware shadows too.** Lockstep compared RAM only, so a native sound routine was never checked until its mutant survived. Compare POKEY's
+  registers at every pass, and give each new native a mutant before believing a pass.
+- **The game can take over a test object** (a random meteor in player 2's slot). If the exact cart jumps as well, the checker is at fault.
+- **A new cell: search for fills over the range, not only for its address.** One sat inside a block another routine sets to `>FFFF`.
+- **Players feel the slowest loop, not the mean.** Time single loops by situation on both machines (`battle.py`). Star Raiders' mean was
+  above the Atari's while single loops took 6.4 frames: all star work fell on one loop. Splitting it over the two loops without a
+  picture, each half with its own saved-up ticks, cut nine loops in ten from 4.35 frames or less to 2.16.
+- **Fuse the passes over a table of objects** (turn x, turn y, move, project, shade): load once, work on signed halves of a 17-bit position,
+  store once: 180,000 -> about 100,000 cycles for 44 objects. Keep the odd bit where small velocities matter.
+- **Held controls reach the next screen.** A held stick skipped the rank message and P could not be ended. Press every key, held and tapped, in a gate.
+- **After a game over, keep added title text off the screen** until the original's ending has played, and want fire rested before it counts.
+- The translator now does the V flag (BIT / BVC / BVS) and, with `ZPX_DIRECT`, unwrapped `zp,X`; lockstep reports an index that wraps.
+
+### 5H. A bytecode game on a native VM (Ultima, 2026-12-29)
+
+`Decompiled/Ultima1`: the game is scripts for a small interpreter, so the port compiles the scripts and rewrites the interpreter, not the 6502.
+- **Runtime cells inside an overlay freeze the game later, elsewhere.** Key-scan cells lay in the dungeon's shape code; a monster froze half drawn.
+  The help check had even been told to skip those addresses. Make the build refuse any cell inside an overlay, and compare the code in RAM with the
+  cartridge's during every soak.
+- **"Unused here" memory must be proven restored.** The land's RAM was borrowed in dungeons; the game reloads it only on a change of continent. Spoil
+  the whole block in a test, leave, and compare (`mapback.py`).
+- **A rule added to the original's drawing must respect every reason the original had to stop** (a door as well as a monster). Test it on random
+  maps with the odd combinations forced, not on an open corridor.
+- **A native game can be too fast to steer, and an average hides it.** Work per key said 4x the Atari; one step on open floor was 6x (2.4 frames against
+  14.4). Time single steps, then pace only a held direction: a new press or another direction counts at once (`walk-*`, 7 frames a step).
 
 ## 6. Working practice
 

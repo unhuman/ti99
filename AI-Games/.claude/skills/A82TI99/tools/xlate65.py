@@ -36,6 +36,7 @@ BRUSE = dict(BEQ='Z', BNE='Z', BMI='N', BPL='N', BCC='C', BCS='C', BVC='V', BVS=
 BRJ = dict(BEQ=(['JEQ'], ['JNE']), BNE=(['JNE'], ['JEQ']), BCS=(['JOC'], ['JNC']), BCC=(['JNC'], ['JOC']),
            BMI=(['JLT'], ['JGT', 'JEQ']), BPL=(['JGT', 'JEQ'], ['JLT']))
 BRJ_CMP = dict(BCS=(['JHE'], ['JL']), BCC=(['JL'], ['JHE']))
+VDEF = {'BIT', 'ADC', 'SBC', 'CLV'}
 REGB = dict(A='R1', X='@XLB', Y='@YLB')
 
 
@@ -130,6 +131,7 @@ class Translator:
                 else:
                     if mn in NZDEF: b -= {'N', 'Z'}
                     if mn in CDEF: b.discard('C')
+                    if mn in VDEF: b.discard('V')
                     if mn in CUSE and mn not in BRUSE: b.add('C')
                     if mn in BRUSE: b.add(BRUSE[mn])
                 b = frozenset(b)
@@ -165,6 +167,7 @@ class Translator:
             return 'mem', [], self.cell(v, pc), None
         if am in ('zpx', 'zpy', 'abx', 'aby'):
             r = 'R2' if am[2] == 'x' else 'R3'
+            if am[0] == 'z' and getattr(g, 'ZPX_DIRECT', False): return 'mem', [], '%s(%s)' % (self.cell(v, pc), r), None   # the game never wraps (lockstep checks)
             if am[0] == 'z':     # zero-page index wraps at $FF (DEX/BPL loops leave X = $FF): map at run time
                 return 'ptr', ['MOV  %s,R4' % r, 'AI   R4,%d' % v, 'BL   @ZPMAP'], '*R4', 'D'
             if g.is_hw(v):
@@ -250,7 +253,14 @@ class Translator:
 
         if mn in BRUSE:
             tgt = pc + 2 + ((self.m[pc + 1] ^ 128) - 128)
-            if mn in ('BVC', 'BVS'): raise XError('V flag branch at %04X' % pc)
+            if mn in ('BVC', 'BVS'):          # V only ever comes from BIT here: its operand was kept at VSV
+                self.flush_c(out, LC)
+                if self.before[tgt] & {'N', 'Z', 'C'} or 'Z' in live or 'C' in live: raise XError('flags live across %s at %04X' % (mn, pc))
+                out += ['MOVB @VSV,R5', 'ANDI R5,>4000']
+                out.append(('BR', *((['JNE'], ['JEQ']) if mn == 'BVS' else (['JEQ'], ['JNE'])), self.lab(tgt)))
+                if 'N' in live: out.append('MOVB @VSV,R5')
+                self.nzsrc = None
+                return
             if mn in ('BCC', 'BCS') and self.ck is not None and not cmpform:
                 taken = (mn == 'BCS') == bool(self.ck)
                 self.flush_c(out, LC)
@@ -342,6 +352,7 @@ class Translator:
             out += ['LI   R5,>%04X' % (S << 8) if kind == 'imm' else 'MOVB %s,R5' % S, 'XOR  R5,R1']
             self.nzsrc = 'A'; return
         if mn in ('ADC', 'SBC'):
+            if 'V' in live: raise XError('V from %s at %04X' % (mn, pc))
             add = mn == 'ADC'; ck = self.ck; self.ck = None; self.nzsrc = 'A'
             src = '@BTAB+%d' % S if kind == 'imm' else S
             if ck is not None and ck == (0 if add else 1):
@@ -368,6 +379,7 @@ class Translator:
             return
         if mn == 'BIT':
             self.nzsrc = None
+            if 'V' in live: out += ['MOVB %s,R5' % S, 'MOVB R5,@VSV']; S = 'R5'
             want = live & {'N', 'Z'}
             if want == {'N'} or not want: out.append('MOVB %s,R5' % S)
             elif want == {'Z'}: out += ['MOV  R1,R0', 'INV  R0', 'MOVB %s,R5' % S, 'SZCB R0,R5']
