@@ -1,0 +1,232 @@
+* rules.a99 -- offside.  Lines are counted from the goal a team attacks (NORMY): goal line 64, blue line 180-183.
+ZONEIN EQU  178                   puck wholly over the blue line
+ZONEUT EQU  185                   and wholly out again
+OFFLIN EQU  172                   a skater nearer than this is in the zone
+* every update of play
+OFFS   .enter
+       LI   R4,TMA
+OF1    MOV  @PIPY,R2
+       MOV  *R4,R0
+       JEQ  $+8
+       NEG  R2
+       AI   R2,479
+       MOV  @ZI_(R4),R0
+       JEQ  OF3
+       CI   R2,ZONEUT
+       JLE  OF5
+       CLR  @ZI_(R4)              puck out: all forgotten
+OF2    MOV  @OF_(R4),R0
+       JEQ  OF9
+       CLR  @OF_(R4)
+       CLR  @MSGT
+       JMP  OF9
+OF3    CI   R2,ZONEIN
+       JHE  OF9
+       SETO @ZI_(R4)              puck in: by them, with a man ahead of it?
+       MOV  @LASTP,R1
+       C    @TM_(R1),R4
+       JNE  OF9
+       BL   @OFFANY
+       JEQ  OF9
+       SETO @OF_(R4)
+       LI   R1,MDELAY
+       LI   R0,600
+       BL   @MESSAG
+OF5    MOV  @OF_(R4),R0
+       JEQ  OF9
+       C    @SHOTT,R4             a shot counts as a touch
+       JEQ  OF6
+       MOV  @OWNER,R1
+       JEQ  OF7
+       C    @TM_(R1),R4
+       JNE  OF7
+OF6    BL   @OFFWH
+       JMP  OFZ
+OF7    BL   @OFFANY               everybody back over the line?
+       JEQ  OF2
+OF9    BL   @POLL
+       AI   R4,TSZ
+       CI   R4,TMB
+       JEQ  OF1
+OFZ    .leave
+* R4 = team -> R0 (and EQ) = how many of its skaters, but not the one with the puck, are in the zone; uses R1-R3 R5
+OFFANY CLR  R0
+       MOV  @BA_(R4),R1
+       LI   R2,5
+OA1    C    R1,@OWNER
+       JEQ  OA3
+       MOV  @DN_(R1),R3
+       CI   R3,GONE
+       JHE  OA3
+       MOV  @IY_(R1),R3
+       MOV  *R4,R5
+       JEQ  $+8
+       NEG  R3
+       AI   R3,479
+       CI   R3,OFFLIN
+       JHE  OA3
+       INC  R0
+OA3    AI   R1,PSZ
+       DEC  R2
+       JNE  OA1
+       MOV  R0,R0
+       RT
+* R3 = a player -> EQ = a pass to him is fine, NE = he waits offside; uses R0 R3 R4
+OFFMAN MOV  @TM_(R3),R4
+       MOV  @IY_(R3),R3
+       MOV  @ZI_(R4),R0
+       JNE  OM1
+       MOV  *R4,R0
+       JEQ  $+8
+       NEG  R3
+       AI   R3,479
+       CI   R3,OFFLIN
+       JHE  OM1
+       MOV  R10,R10               never 0
+       RT
+OM1    C    R0,R0                 EQ (CLR sets no flags)
+       RT
+* whistle against R4: faceoff outside the blue line, on the puck's side
+OFFWH  .enter
+       LI   R0,64
+       MOV  @PIPX,R1
+       CI   R1,128
+       JL   $+6
+       LI   R0,192
+       MOV  R0,@FOX
+       LI   R0,206
+       MOV  *R4,R1
+       JEQ  $+6
+       LI   R0,273
+       MOV  R0,@FOY
+       CLR  @OWNER
+       CLR  @SHOTT
+       CLR  @OF_(R4)
+       BL   @WHISTL
+       LI   R1,MOFFS
+       LI   R0,60
+       BL   @MESSAG
+       .leave
+* after a faceoff is set up: is the spot in a zone?  uses R0 R2 R4
+OFFNEW CLR  @ICET
+       CLR  @ICOW
+       LI   R4,TMA
+ON1    CLR  @OF_(R4)
+       CLR  @ZI_(R4)
+       MOV  @FOY,R2
+       MOV  *R4,R0
+       JEQ  $+8
+       NEG  R2
+       AI   R2,479
+       CI   R2,ZONEIN
+       JHE  ON2
+       SETO @ZI_(R4)
+ON2    AI   R4,TSZ
+       CI   R4,TMB
+       JEQ  ON1
+       RT
+MDELAY TEXT '      DELAYED OFFSIDE       '
+MOFFS  TEXT '          OFFSIDE           '
+MICE   TEXT '           ICING            '
+* icing, every update of play: sent from the own side of the red line, touched by nobody, over the far goal line.
+* Not for a team with fewer men on the ice than the other.
+ICING  .enter
+       MOV  @OWNER,R1
+       JEQ  IC1
+       CLR  @ICET
+       MOV  R1,@ICOW
+       JMP  IC9
+IC1    MOV  @ICOW,R1
+       JEQ  IC3
+       CLR  @ICOW                 he has just let it go
+       MOV  @LASTP,R1
+       JEQ  IC9
+       MOV  R1,@ICLP
+       MOV  @TM_(R1),R4
+       BL   @ICLINE
+       CI   R2,243                the red line is 238-241
+       JL   IC9
+       BL   @STRONG
+       MOV  R0,R3
+       MOV  R4,R5
+       LI   R4,TMA+TMB
+       S    R5,R4                 the others
+       BL   @STRONG
+       C    R3,R0
+       JL   IC9
+       MOV  R5,@ICET
+IC3    MOV  @ICET,R4
+       JEQ  IC9
+       C    @LASTP,@ICLP
+       JEQ  IC4
+       CLR  @ICET                 touched
+       JMP  IC9
+IC4    BL   @ICLINE
+       CI   R2,61
+       JHE  IC9
+       LI   R0,64                 faceoff in their own end, on the puck's side
+       MOV  @PIPX,R1
+       CI   R1,128
+       JL   $+6
+       LI   R0,192
+       MOV  R0,@FOX
+       LI   R0,360
+       MOV  *R4,R1
+       JEQ  $+6
+       LI   R0,120
+       MOV  R0,@FOY
+       CLR  @ICET
+       CLR  @SHOTT
+       CLR  @TMA+OF_
+       CLR  @TMB+OF_
+       BL   @WHISTL
+       LI   R1,MICE
+       LI   R0,60
+       BL   @MESSAG
+IC9    .leave
+* R4 = team -> R2 = line of the puck, from the goal it attacks
+ICLINE MOV  @PIPY,R2
+       MOV  *R4,R0
+       JEQ  $+8
+       NEG  R2
+       AI   R2,479
+       RT
+* R9 wants to go R3 across, R4 along: not into a zone that is closed (the puck is not in it, or he must clear out)
+HOLDZ  MOV  @TM_(R9),R5
+       MOV  @ZI_(R5),R0
+       JEQ  HZ1
+       MOV  @OF_(R5),R0
+       JEQ  HZ5
+       JMP  HZ2
+HZ1    LI   R6,OFFLIN+4           the one after the puck may go up to it
+       C    R9,@CH_(R5)
+       JEQ  HZ3
+       C    R9,@RV_(R5)
+       JEQ  HZ3
+HZ2    MOV  @PHOLD,R6
+HZ3    MOV  @IY_(R9),R1           caught inside: straight out first
+       MOV  *R5,R2
+       JEQ  $+8
+       NEG  R1
+       AI   R1,479
+       CI   R1,OFFLIN+4
+       JHE  HZ4
+       MOV  @PHOLD,R6
+       CLR  R3
+       JMP  HZ6
+HZ4    MOV  R4,R1
+       A    @IY_(R9),R1
+       MOV  *R5,R2
+       JEQ  $+8
+       NEG  R1
+       AI   R1,479
+       C    R1,R6
+       JGT  HZ5
+HZ6    MOV  R6,R1
+       MOV  *R5,R2
+       JEQ  $+8
+       NEG  R1
+       AI   R1,479
+       S    @IY_(R9),R1
+       MOV  R1,R4
+HZ5    RT

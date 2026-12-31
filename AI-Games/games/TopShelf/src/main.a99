@@ -1,0 +1,22 @@
+* main.a99 -- the program, >A000-
+       COPY "../artifacts/gen/gen.a99"
+       COPY "../src/vars.a99"
+       AORG >A000
+       B    @MAIN
+       COPY "../src/sys.a99"
+       COPY "../src/skate.a99"
+       COPY "../src/puck.a99"
+       COPY "../src/think.a99"
+       COPY "../src/game.a99"
+       COPY "../src/rules.a99"
+       COPY "../src/pace.a99"
+       COPY "../src/penalty.a99"
+       COPY "../src/pict.a99"
+       COPY "../src/face.a99"
+       COPY "../src/front.a99"
+       COPY "../src/help.a99"
+       COPY "../src/sound.a99"
+       COPY "../src/songs.a99"
+       COPY "../artifacts/gen/snd.a99"
+PRGEND EQU  $
+       END

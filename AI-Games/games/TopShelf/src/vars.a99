@@ -1,0 +1,213 @@
+* vars.a99 -- memory.  R9 = a player, R10 = stack, R12 = 0, R15 = VDP data port; all others are anybody's.
+WS     EQU  >8300
+VDPWD  EQU  >8C00
+VDPWA  EQU  >8C02
+VDPST  EQU  >8802
+SOUND  EQU  >8400
+STACK  EQU  >2140
+* scratchpad
+FCOPY  EQU  >8320                 22 bytes of code: R2 x 8 bytes from *R1+ to the VDP
+PX     EQU  >83A8                 puck, 1/64 dot
+PY     EQU  >8336
+PVX    EQU  >8338
+PVY    EQU  >833A
+PIPX   EQU  >833C                 puck, whole dots
+PIPY   EQU  >833E
+OWNER  EQU  >8340                 player who has it, 0 = loose
+LASTP  EQU  >8342                 last player on it
+PREVP  EQU  >8344                 the one before him
+SHOTT  EQU  >8346                 team whose shot is on its way, 0 = none
+CAM    EQU  >8348                 top line of the rink on screen, always even
+FRAMES EQU  >834A                 video frames since the last flip
+FLASTN EQU  >834C                 how many the last picture took
+BACKB  EQU  >834E                 0 / >0400: name table being made
+SEED   EQU  >8350
+STATE  EQU  >8352
+TIMER  EQU  >8354
+CLKS   EQU  >8356                 seconds left
+CLKF   EQU  >8358                 frames of this second
+PERIOD EQU  >835A                 1-4
+THINK  EQU  >835C                 who thinks now, 0 to PTHINK-1
+ROT    EQU  >835E
+MSGT   EQU  >8360                 message time left
+HUDP   EQU  >8362                 next scoreboard cell to look at
+EXCITE EQU  >8364                 crowd
+DEMO   EQU  >8366
+LEVEL  EQU  >8368                 0 easy 1 medium 2 hard
+PLEN   EQU  >836A                 period length, 0 2 4
+FOX    EQU  >836C                 faceoff spot
+FOY    EQU  >836E
+GHOLD  EQU  >8370                 goalie holds the puck: time left
+REACT  EQU  >8372                 goalie has not seen the shot yet
+OLDX   EQU  >8374
+OLDY   EQU  >8376
+T1     EQU  >8378
+T2     EQU  >837A
+T3     EQU  >837C
+T4     EQU  >837E
+SCORER EQU  >8380
+NOISEC EQU  >8382                 last noise control sent
+CROWDV EQU  >8384
+CLOCKW EQU  >8386
+KEYL   EQU  >8388                 last key
+KEYN   EQU  >838A                 key now, 0 = none; new presses only
+NEARD  EQU  >838C
+NEARP  EQU  >838E
+PAUSED EQU  >8390
+CREACT EQU  >8392                 computer's time to the faceoff press
+EARLY0 EQU  >8394                 pressed too soon
+EARLY1 EQU  >8396
+BEST   EQU  >8398
+BESTP  EQU  >839A
+IDLE   EQU  >839C
+QUITF  EQU  >839E
+CANTKO EQU  >83A0
+FLASHB EQU  >83A2
+WINNER EQU  >83A4
+NPIC   EQU  >83A6                 pictures made (tools read it)
+RCOPY  EQU  >83AA                 38 bytes of code: R2 x 16 bytes, for the lines of the rink (to >83CF; no interrupts)
+* expansion RAM
+PL     EQU  >2140                 12 players
+PSZ    EQU  40
+PX_    EQU  0
+PY_    EQU  2
+VX_    EQU  4
+VY_    EQU  6
+DIR_   EQU  8
+MD_    EQU  10                    wanted direction, 8 = none
+TM_    EQU  12                    team
+RO_    EQU  14                    role x 2, goalie 10
+TX_    EQU  16
+TY_    EQU  18
+DN_    EQU  20                    on the ice: time left
+CO_    EQU  22                    may not touch the puck: time left
+AN_    EQU  24
+PO_    EQU  26                    wind-up picture: time left
+NO_    EQU  28
+SP_    EQU  30                    top speed, straight and diagonal
+SD_    EQU  32
+CK_    EQU  34                    lunging: time left
+IX_    EQU  36                    whole dots
+IY_    EQU  38
+PLEND  EQU  PL+480
+TMA    EQU  >2320                 two teams
+TMB    EQU  >2348
+TSZ    EQU  40
+ATK_   EQU  0                     0 attacks the top goal, 2 the bottom one
+CT_    EQU  2                     controlled skater
+JOY_   EQU  4                     stick, 0 = computer
+SC_    EQU  6
+SH_    EQU  8
+HI_    EQU  10
+CH_    EQU  12                    skater nearest the puck
+COL_   EQU  14
+CO2_   EQU  16
+RSP_   EQU  18                    ratings
+RSH_   EQU  20
+RCK_   EQU  22
+RGO_   EQU  24
+ID_    EQU  26
+BA_    EQU  28                    its first player
+RV_    EQU  30                    skater a pass is going to
+GS_    EQU  32                    goalie: slide speed, reaction
+GR_    EQU  34
+OF_    EQU  36                    offside, and the puck is in: may not touch it
+ZI_    EQU  38                    the puck is in the zone it attacks
+JSA    EQU  >2370                 two sticks
+JSB    EQU  >237A
+JD_    EQU  0                     direction
+JH_    EQU  2                     button down
+JE_    EQU  4                     just pressed
+JR_    EQU  6                     just let go
+JT_    EQU  8                     how long down (updates); 0 and below 0 = not armed
+KB     EQU  >2384                 8 keyboard columns
+HEAD   EQU  >2390                 sprites: GOAL! and the puck, up to 20 bytes
+RNGS   EQU  >23A8                 up to 2 rings
+DETS   EQU  >23B0                 sticks, helmets: goes with VIS
+VIS    EQU  >2420                 12 x 4 players on screen: y x picture colour
+HUDN   EQU  >2490                 28 scoreboard wanted
+HUDO   EQU  >24B0                 28 shown
+HUDM   EQU  >24D0                 28 message
+VOICE  EQU  >24F0                 4 x 8: place, time, priority, volume
+GPOSE  EQU  >2510                 goalie pictures: 2 x (0 8 16, time)
+NUMB   EQU  >2520
+PRTC   EQU  >2530
+TEAMA  EQU  >2532
+TEAMB  EQU  >2534
+PLAY2  EQU  >2536
+CLKRUN EQU  >2538
+CODE   EQU  >253A
+INGAME EQU  >253C
+HUDSIG EQU  >253E                 what the scoreboard text was made from
+HUDDIR EQU  >2540                 cells may still differ
+READY  EQU  >2544                 a finished picture waits for its flip
+FLPN   EQU  >2546                 registers for it: names, sprites, border
+FLPS   EQU  >2548
+FLPB   EQU  >254A
+ROWS   EQU  >2550                 2 x 32: which row each line of the two name tables holds
+PMUL   EQU  >2590                 x / 128
+PFRIC  EQU  >2592                 friction skipped when NPIC AND this is 0
+PFAST  EQU  >2594                 too fast to pick up
+PREAC  EQU  >2596                 goalie sees a shot late: x / 16
+PDUMP  EQU  >2598
+PLEAD  EQU  >259A                 updates to the receiver: distance x / 32
+PLCAP  EQU  >259C                 at most
+PPASS  EQU  >259E
+PCROSS EQU  >25A0
+PSTR   EQU  >25A2                 goalie stretched
+PPUSH  EQU  >25A4
+PDOWN  EQU  >25A6                 flat on the ice
+PLUNG  EQU  >25A8
+PTHINK EQU  >25AA                 a skater decides once in so many updates
+PTSTEP EQU  >25AC                 the same x PSZ
+PHOLD  EQU  >25AE                 computer skaters wait here for the puck
+SPD    EQU  >25B0                 0 mites 1 college 2 pro
+PENMAN EQU  >25B2                 he has just gone too far
+HOTS   EQU  >25B4                 2 x 40, read with a team's address: these are offsets from it
+HOT_   EQU  >0294                 how rough the team has been lately
+CLT_   EQU  >0296
+WRN_   EQU  >0298                 warned
+BX1_   EQU  >029A                 two men off: seconds left
+PEN_   EQU  >029E                 penalties
+DCO_   EQU  >02A0                 from a body's picture and colour to those of its stick and helmet
+SHPH   EQU  >2604                 stickhandling: 0-11
+SHSIDE EQU  >2606                 the stick is on its other side
+SHVIS  EQU  >2608                 picture of the carrier in DETS, when he wears the other stick
+SHKEY  EQU  >260A                 which picture of it: way x 16 + stride x 8
+SHLAST EQU  >260C                 the one uploaded last
+SHSLOT EQU  >260E                 and where: one of two spare pictures, high byte
+SHNEW  EQU  >2610                 has to be uploaded
+ICET   EQU  >2612                 team that may be icing the puck, 0 = none
+ICLP   EQU  >2614                 the man who sent it
+ICOW   EQU  >2616                 who had it an update ago
+FLP2   EQU  >2618                 second sprite table of the finished picture (register word), 0 = none
+SATX   EQU  >261A                 table for the next video frame of the picture on the screen, 0 = keep this one
+HEADE  EQU  >261C                 ends of the lists
+RNGE   EQU  >261E
+VISN   EQU  >2620                 bytes in VIS, and in DETS
+FBST   EQU  >2624                 faceoff box: step, 0 = none
+FBK    EQU  >2626                 how far open, 0-4
+FBOP   EQU  >2628                 the hand has let go
+LASTSG EQU  >262A                 song of the last break, from 1
+HPAGE  EQU  >262E                 instructions: page, line, place in the text
+HROW   EQU  >2630
+HPTR   EQU  >2632
+IKEYL  EQU  >2634                 I was down
+FOWAIT EQU  >263A                 faceoff: too soon = barred so long after the drop
+GKPRS  EQU  >2638                 pressed since the goalie has it
+ANYL   EQU  >2636                 keys that were down
+SMKT   EQU  >262C                 frames to the next smack of the sticks
+SNGBUF EQU  >2800                 a song written out, to >3EFF
+HOLDT  EQU  >2622                 team screen: how long a stick is held sideways
+GKTIME EQU  90                    updates a person has to pass for his goalie
+SHSLA  EQU  >E800                 58 and 63
+SHSLX  EQU  >1400
+GONE   EQU  >4000                 DN_ from here on: not on the ice at all
+       .defm enter
+       DECT R10
+       MOV  R11,*R10
+       .endm
+       .defm leave
+       MOV  *R10+,R11
+       RT
+       .endm

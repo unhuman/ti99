@@ -1,0 +1,35 @@
+* pace.a99 -- how fast the game is: MITES COLLEGE PRO.  Everything that moves or waits on the ice takes its
+* number from the row copied to PMUL at the start of a game.  1 = the pace of the first version, too fast.
+PACEIN MOV  @SPD,R1
+       SLA  R1,5
+       AI   R1,PACES
+       LI   R2,PMUL
+       LI   R3,16
+PC1    MOV  *R1+,*R2+
+       DEC  R3
+       JNE  PC1
+       RT
+*           mul fric fast reac dump lead cap pass cros str push down lung think step hold
+PACES  DATA 64,1,140,32,165,12,80,175,32,24,24,58,18,8,320,186
+       DATA 85,3,187,24,220,9,60,233,43,18,32,50,13,6,240,188
+       DATA 108,7,238,19,281,7,47,298,54,14,41,44,11,5,200,196
+* R1 = R1 x pace, any sign (up to 606); uses R0 R2
+SCALE  MOV  R1,R0
+       ABS  R1
+       MPY  @PMUL,R1
+       SRL  R2,7
+       MOV  R2,R1
+       MOV  R0,R0
+       JGT  SC1
+       NEG  R1
+SC1    RT
+* faceoffs, by speed and level (easy, medium, hard).  Updates from the drop to the computer's press: earliest, how many
+* different; and how long a press before the drop bars him: on easy he gets another try, else the computer has it by then
+DRAWS  DATA 16,11,12,12,10,22,9,8,17
+       DATA 12,10,9,8,8,16,6,7,13
+       DATA 9,8,7,6,7,13,5,5,10
+FOHOLD DATA 58,46,40              the referee holds the puck so long, + 0-31
+* skill of a computer team by level: easy, medium, hard
+LUNGT  DATA 0,2,6                 how keen to throw himself at the man with the puck
+ONET   DATA >3000,>7000,>C000     shoots a pass at once
+PASST  DATA >5000,>9000,>D000     gives the puck away in time when pressed

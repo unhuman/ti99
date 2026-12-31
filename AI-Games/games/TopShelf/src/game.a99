@@ -1,0 +1,845 @@
+* game.a99 -- match flow
+* STATE: 0 play, 1 faceoff, 2 goal, 3 whistle, 4 period over
+MATCH  .enter                     a whole game; back to the title when it is over
+       BL   @NEWGAM
+MT1    SETO @INGAME               the crowd is there while a period is played, not on the summaries
+       CLR  @EXCITE
+       BL   @PERIO
+       BL   @RINKUP
+MT2    BL   @UPDATE
+       MOV  @QUITF,R0
+       JNE  MT9
+       MOV  @STATE,R0
+       CI   R0,5
+       JNE  MT2
+       MOV  @DEMO,R0
+       JNE  MT9
+       MOV  @PERIOD,R0
+       CI   R0,3
+       JL   MT3
+       CI   R0,4
+       JEQ  MT5
+       C    @TMA+SC_,@TMB+SC_
+       JNE  MT5
+MT3    BL   @BREAK
+       INC  @PERIOD
+       MOV  @QUITF,R0
+       JEQ  MT1
+       JMP  MT9
+MT5    SETO @PERIOD               final
+       BL   @BREAK
+MT9    CLR  @INGAME
+       BL   @QUIET
+       .leave
+*
+NEWGAM .enter
+       CLR  @QUITF
+       CLR  @PAUSED
+       BL   @PACEIN
+       CLR  @PENMAN
+       LI   R0,HOTS
+NG0    CLR  *R0+
+       CI   R0,ICOW+2
+       JL   NG0
+       SETO @SHLAST
+       LI   R0,SHSLA
+       MOV  R0,@SHSLOT
+       LI   R0,1
+       MOV  R0,@PERIOD
+       LI   R0,PL                 players
+NG1    CLR  *R0+
+       CI   R0,JSA
+       JL   NG1
+       LI   R0,KB
+       LI   R0,HUDO
+       SETO R1
+NG2    MOVB R1,*R0+
+       CI   R0,HUDO+28
+       JL   NG2
+       LI   R4,TMA
+       MOV  @TEAMA,R1
+       LI   R9,PL
+       BL   @TEAMUP
+       LI   R4,TMB
+       MOV  @TEAMB,R1
+       LI   R9,PL+240
+       BL   @TEAMUP
+* two colours of one family: the visitors wear their road colour
+       BL   @ROADC
+       MOV  R1,@TMB+COL_
+       LI   R0,1
+       C    R1,R0
+       JNE  $+6
+       LI   R0,14
+       MOV  R0,@TMB+CO2_
+NG4    MOV  @DEMO,R0
+       JNE  NG5
+       LI   R0,JSA
+       MOV  R0,@TMA+JOY_
+       MOV  @PLAY2,R0
+       JEQ  NG5
+       LI   R0,JSB
+       MOV  R0,@TMB+JOY_
+NG5    LI   R4,TMA                speeds and goalies by rating and level
+NG6    LI   R0,>0401              details: next picture, black; black shirts get grey sticks
+       MOV  @COL_(R4),R1
+       CI   R1,1
+       JNE  $+6
+       LI   R0,>040E
+       S    R1,R0
+       MOV  R0,@DCO_(R4)
+       BL   @TUNE
+       AI   R4,TSZ
+       CI   R4,TMB
+       JEQ  NG6
+       .leave
+FAMILY BYTE 0,1,2,2,4,4,6,4,6,6,10,10,2,13,14,15
+* -> R1 = colour TEAMB wears against TEAMA; its two colours are never of one family, so one of them always differs; R0-R2
+ROADC  MOV  @TEAMB,R1
+       SLA  R1,5
+       MOV  @TEAMS+16(R1),R1      road colour, colour
+       MOV  @TEAMA,R2
+       SLA  R2,5
+       MOV  @TEAMS+16(R2),R2
+       ANDI R2,15
+       MOVB @FAMILY(R2),R0
+       MOV  R1,R2
+       ANDI R2,15
+       CB   @FAMILY(R2),R0
+       JNE  $+4
+       SRL  R1,8
+       ANDI R1,15
+       RT
+* R4 = team, R1 = its number, R9 = first player
+TEAMUP MOV  R1,@ID_(R4)
+       MOV  R9,@BA_(R4)
+       MOV  R9,@CT_(R4)
+       MOV  R9,@CH_(R4)
+       SLA  R1,5
+       AI   R1,TEAMS
+       MOV  R1,R2
+       AI   R2,16
+       MOV  *R2+,R0
+       ANDI R0,15
+       MOV  R0,@COL_(R4)
+       MOV  *R2+,@RSP_(R4)
+       MOV  *R2+,@RSH_(R4)
+       MOV  *R2+,@RCK_(R4)
+       MOV  *R2+,@RGO_(R4)
+       LI   R0,1
+       MOV  @COL_(R4),R3
+       C    R3,R0
+       JNE  $+6
+       LI   R0,14
+       MOV  R0,@CO2_(R4)
+       CLR  R3
+TU1    MOV  R4,@TM_(R9)
+       MOV  R3,@RO_(R9)
+       MOVB *R2+,R0
+       SRL  R0,8
+       MOV  R0,@NO_(R9)
+       AI   R9,PSZ
+       INCT R3
+       CI   R3,12
+       JL   TU1
+       RT
+* R4 = team: speeds
+TUNE   .enter
+       MOV  @RSP_(R4),R1          172 + 9 x rating, x pace; the level is about skill, not speed
+       LI   R2,9
+       MPY  R1,R2
+       AI   R3,172
+       MOV  @RGO_(R4),R5          goalie: 62 + 8 x rating
+       SLA  R5,3
+       AI   R5,60
+       LI   R6,7                  reaction 7 - rating / 2
+       MOV  @RGO_(R4),R0
+       SRL  R0,1
+       S    R0,R6
+       MOV  @JOY_(R4),R0
+       JNE  TN1
+       MOV  @LEVEL,R0
+       DEC  R0
+       MOV  R0,R1
+       SLA  R1,4
+       A    R1,R5
+       S    R0,R6
+TN1    MOV  R3,R1
+       BL   @SCALE
+       MOV  R1,R3
+       MOV  R5,R1
+       BL   @SCALE
+       MOV  R1,@GS_(R4)
+       MOV  R6,@GR_(R4)
+       MOV  @BA_(R4),R9
+       LI   R7,6
+TN2    MOV  R3,@SP_(R9)
+       LI   R1,181                x 0.707
+       MPY  R3,R1
+       SRL  R2,8
+       MOV  R2,@SD_(R9)
+       AI   R9,PSZ
+       DEC  R7
+       JNE  TN2
+       .leave
+* start of a period: ends, clock, faceoff in the middle
+PERIO  .enter
+       CLR  R0
+       LI   R1,2
+       MOV  @PERIOD,R2
+       ANDI R2,1
+       JNE  PR1
+       LI   R0,2
+       CLR  R1
+PR1    MOV  R0,@TMA+ATK_
+       MOV  R1,@TMB+ATK_
+       MOV  @PLEN,R1
+       MOV  @PLENS(R1),@CLKS
+       CLR  @CLKF
+       LI   R0,128
+       MOV  R0,@FOX
+       LI   R0,240
+       MOV  R0,@FOY
+       BL   @FACEUP
+       BL   @CAMNOW
+       .leave
+PLENS  DATA 120,180,300
+* everybody to his faceoff place
+FACEUP .enter
+       LI   R0,1
+       MOV  R0,@STATE
+       CLR  @OWNER
+       CLR  @SHOTT
+       CLR  @TMA+RV_
+       CLR  @TMB+RV_
+       CLR  @GPOSE
+       CLR  @GPOSE+4
+       CLR  @EARLY0
+       CLR  @EARLY1
+       CLR  @CLKRUN
+       CLR  @GHOLD
+       MOV  @FOX,R1
+       MOV  @FOY,R2
+       MOV  R1,@PIPX
+       MOV  R2,@PIPY
+       SLA  R1,6
+       SLA  R2,6
+       MOV  R1,@PX
+       MOV  R2,@PY
+       CLR  @PVX
+       CLR  @PVY
+       LI   R9,PL
+       MOV  R9,@LASTP
+       CLR  @PREVP
+FU1    MOV  @RO_(R9),R1
+       SLA  R1,1
+       MOV  @FOTAB(R1),R5
+       MOV  @FOTAB+2(R1),R6
+       MOV  @TM_(R9),R4
+       MOV  @BA_(R4),@CT_(R4)
+       MOV  *R4,R0                attacks up: own half is below the spot
+       JEQ  FU2
+       NEG  R6
+       NEG  R5
+FU2    MOV  @RO_(R9),R0
+       CI   R0,10
+       JNE  FU3
+       LI   R5,128                goalie: in his goal
+       LI   R6,406
+       MOV  *R4,R0
+       JEQ  FU5
+       LI   R6,73
+       JMP  FU5
+FU3    BL   @LONEW
+       A    @FOX,R5
+       CI   R5,20
+       JGT  $+6
+       LI   R5,20
+       CI   R5,236
+       JLT  $+6
+       LI   R5,236
+       A    @FOY,R6
+       CI   R6,30
+       JGT  $+6
+       LI   R6,30
+       CI   R6,455
+       JLT  $+6
+       LI   R6,455
+FU5    MOV  R5,@IX_(R9)
+       MOV  R6,@IY_(R9)
+       SLA  R5,6
+       SLA  R6,6
+       MOV  R5,*R9
+       MOV  R6,@PY_(R9)
+       CLR  @VX_(R9)
+       CLR  @VY_(R9)
+       CLR  @DN_(R9)
+       CLR  @CO_(R9)
+       CLR  @PO_(R9)
+       CLR  @CK_(R9)
+       LI   R0,8
+       MOV  R0,@MD_(R9)
+       CLR  R0
+       MOV  *R4,R1
+       JEQ  $+6
+       LI   R0,4
+       MOV  R0,@DIR_(R9)
+       AI   R9,PSZ
+       CI   R9,PLEND
+       JL   FU1
+       MOV  @SPD,R3               the draw by speed and level: how long he holds the puck
+       SLA  R3,1
+       BL   @RANDOM
+       SRL  R0,11                 0-31
+       A    @FOHOLD(R3),R0
+       MOV  R0,@TIMER
+       LI   R0,1                  the close-up
+       MOV  R0,@FBST
+       CLR  @FBK
+       MOV  @SPD,R3               row = (speed x 3 + level) x 6
+       MOV  R3,R0
+       SLA  R3,1
+       A    R0,R3
+       A    @LEVEL,R3
+       LI   R0,6
+       MPY  R0,R3
+       AI   R4,DRAWS
+       BL   @RANDOM               the computer's press: first + 0 ... n-1
+       MOV  *R4+,R3
+       MPY  *R4+,R0
+       A    R0,R3
+       MOV  R3,@CREACT
+       MOV  *R4,@FOWAIT
+       LI   R4,TMA
+       BL   @BOXPUT
+       LI   R4,TMB
+       BL   @BOXPUT
+       CLR  @PENMAN
+       BL   @OFFNEW
+       LI   R1,MFACE
+       LI   R0,60
+       BL   @MESSAG
+       .leave
+* R9 of team R4 at a faceoff, R5 = dots beside the spot: with one wing in the box the other one takes the side of the middle;
+* with both off the defenceman nearer the middle plays that wing, the other stands inside, between the spot and the goal.  R6 = dots behind it; uses R0 R1
+LONEW  MOV  @BX1_(R4),R0
+       JEQ  LW1
+       MOV  @BX1_+2(R4),R0
+       JNE  LW5
+       JMP  LW2
+LW1    MOV  @BX1_+2(R4),R0
+       JEQ  LW9
+LW2    MOV  @RO_(R9),R0
+       AI   R0,-2                 wings are 2 and 4
+       CI   R0,2
+       JH   LW9
+       MOV  @FOX,R0
+       CI   R0,128
+       JEQ  LW9                   centre ice: his own side
+       ABS  R5                    spot on the left: to its right
+       CI   R0,128
+       JL   LW9
+       NEG  R5
+LW9    RT
+LW5    MOV  @RO_(R9),R0
+       AI   R0,-6                 defencemen are 6 and 8
+       CI   R0,2
+       JH   LW9
+       LI   R1,128
+       S    @FOX,R1               + = the middle is to the right of the spot
+       JNE  LW6
+       MOV  R0,R0                 centre ice: one plays his wing, one stands behind
+       JEQ  LW7
+       CLR  R5
+       JMP  LW8
+LW6    MOV  R5,R0
+       XOR  R1,R0
+       JLT  LW65
+LW7    LI   R0,40                 on that side: the wing's place
+       LI   R1,14
+       JMP  LW75
+LW65   NEG  R5                    inside, back towards the goal
+LW8    LI   R0,22
+       LI   R1,42
+LW75   MOV  R5,R5
+       JEQ  LW85
+       JLT  LW76
+       MOV  R0,R5
+       JMP  LW85
+LW76   MOV  R0,R5
+       NEG  R5
+LW85   MOV  R6,R6
+       JLT  LW86
+       MOV  R1,R6
+       RT
+LW86   MOV  R1,R6
+       NEG  R6
+       RT
+FOTAB  DATA 0,14,-40,14,40,14,-28,58,28,58,0,0
+* whistle: stop, then a faceoff at FOX FOY
+WHISTL .enter
+       LI   R0,3
+       MOV  R0,@STATE
+       LI   R0,40
+       MOV  R0,@TIMER
+       LI   R0,SNWHIS
+       BL   @PLAYS
+       .leave
+* R4 = 0 top goal, 2 bottom goal (comes from PSTEP by a jump: its return address is on the stack)
+GOAL   LI   R3,TMA                the team that attacks it
+       C    @TMA+ATK_,R4
+       JEQ  $+6
+       LI   R3,TMB
+       MOV  @OF_(R3),R0           offside: no goal
+       JEQ  GL3
+       MOV  R3,R4
+       BL   @OFFWH
+       .leave
+GL3    INC  @SC_(R3)
+       INC  @SH_(R3)
+       MOV  R3,@WINNER
+       LI   R4,TMB
+       CI   R3,TMA
+       JEQ  $+6
+       LI   R4,TMA
+       BL   @BOXOUT
+       LI   R0,2
+       MOV  R0,@STATE
+       LI   R0,130
+       MOV  R0,@TIMER
+       LI   R0,60
+       MOV  R0,@EXCITE
+       CLR  @SHOTT
+       CLR  @TMA+RV_
+       CLR  @TMB+RV_
+       MOV  @LASTP,R9             who: the last of that team on it
+       C    @TM_(R9),R3
+       JEQ  GL1
+       MOV  @PREVP,R9
+       JEQ  GL0
+       C    @TM_(R9),R3
+       JEQ  GL1
+GL0    MOV  @BA_(R3),R9
+GL1    MOV  R9,@SCORER
+       BL   @GMSG
+       LI   R0,SNHORN
+       BL   @PLAYS
+       .leave
+* "GOAL! BOSTON #17"
+GMSG   LI   R1,MGOAL
+       LI   R0,125
+NAMMSG .enter                     R1 = text, R0 = how long: R9's team and number go in
+       BL   @MESSAG
+       MOV  @TM_(R9),R4
+       MOV  @ID_(R4),R1
+       SLA  R1,5
+       AI   R1,TEAMS+2
+       LI   R2,HUDM+9
+       LI   R3,12
+GG1    MOVB *R1+,*R2+
+       DEC  R3
+       JNE  GG1
+       LI   R2,HUDM+23
+       LI   R0,>2300              #
+       MOVB R0,*R2+
+       MOV  @NO_(R9),R1
+       BL   @PUT2
+       .leave
+* R1 = text of 28, R0 = how long
+MESSAG MOV  R0,@MSGT
+       CLR  @HUDSIG
+       LI   R2,HUDM
+       LI   R3,14
+MS1    MOVB *R1+,*R2+
+       MOVB *R1+,*R2+
+       DEC  R3
+       JNE  MS1
+       RT
+MFACE  TEXT '          FACEOFF           '
+MGOAL  TEXT '  GOAL!                     '
+MEND   TEXT '       END OF PERIOD        '
+* ------------------------------------------------ one update, one picture
+UPDATE .enter
+       BL   @INPUT
+       BL   @POLL
+       MOV  @KEYN,R0
+       CI   R0,9
+       JNE  UP1
+       SETO @QUITF
+UP1    CI   R0,16
+       JNE  UP2
+       INV  @PAUSED
+UP2    MOV  @DEMO,R0
+       JEQ  UP3
+       MOV  @JSA+JE_,R0           any button or key ends the demonstration
+       SOC  @JSB+JE_,R0
+       SOC  @KEYN,R0
+       JEQ  UP3
+       SETO @QUITF
+UP3    MOV  @PAUSED,R0
+       JEQ  UP4
+       BL   @PICT
+       .leave
+UP4    MOV  @EXCITE,R0
+       JEQ  $+6
+       DEC  @EXCITE
+       MOV  @STATE,R1
+       SLA  R1,1
+       MOV  @STATES(R1),R1
+       BL   *R1
+       BL   @POLL
+       BL   @PICT
+       .leave
+STATES DATA SPLAY,SFACE,SGOAL,SWHIS,SOVER,SOVER
+SPLAY  .enter
+       BL   @CHASER
+       BL   @POLL
+       LI   R4,TMA
+       BL   @HUMAN
+       LI   R4,TMB
+       BL   @HUMAN
+       BL   @BRAINS
+       BL   @POLL
+       BL   @MOVALL
+       BL   @BODIES
+       BL   @POLL
+       BL   @PUCK
+       BL   @GOALYS
+       MOV  @STATE,R0
+       JNE  SP9
+       BL   @OFFS
+       MOV  @STATE,R0
+       JNE  SP9
+       BL   @ICING
+       MOV  @STATE,R0
+       JNE  SP9
+       BL   @PENALS
+       MOV  @STATE,R0
+       JNE  SP9
+       BL   @GKHOLD
+       BL   @POLL
+       BL   @CLOCK
+SP9    .leave
+GOALYS .enter
+       BL   @POLL
+       LI   R9,PL+200
+       BL   @GOALIE
+       BL   @POLL
+       LI   R9,PL+440
+       BL   @GOALIE
+       .leave
+* the clock runs on video frames, so a slow picture does not stretch a period
+CLOCK  .enter
+       MOV  @SMKT,R0
+       JEQ  $+6
+       BL   @SMACK
+       A    @FLASTN,@CLKF
+       MOV  @CLKF,R0
+       CI   R0,60
+       JL   CK9
+       AI   R0,-60
+       MOV  R0,@CLKF
+       BL   @BOXTIC
+       DEC  @CLKS
+       JGT  CK9
+       CLR  @CLKS
+       LI   R0,4
+       MOV  R0,@STATE
+       LI   R0,75
+       MOV  R0,@TIMER
+       LI   R0,SNBUZZ
+       BL   @PLAYS
+       LI   R1,MEND
+       LI   R0,75
+       BL   @MESSAG
+CK9    .leave
+SOVER  .enter
+       BL   @COAST
+       DEC  @TIMER
+       JNE  SV8
+       LI   R0,5
+       MOV  R0,@STATE
+SV8    .leave
+* everybody glides out
+COAST  .enter
+       LI   R9,PL
+       LI   R0,8
+CS1    MOV  R0,@MD_(R9)
+       CLR  @CK_(R9)
+       AI   R9,PSZ
+       CI   R9,PLEND
+       JL   CS1
+       BL   @MOVALL
+       .leave
+* the scored puck goes on into the net, stops in the mesh at the back and lies there; uses R0-R2
+NETPUK MOV  @PVX,R0
+       MOV  R0,R1
+       SRA  R1,3
+       S    R1,@PVX
+       A    @PX,R0
+       CI   R0,114*64             the sides
+       JGT  NK1
+       LI   R0,114*64
+       CLR  @PVX
+NK1    CI   R0,141*64
+       JLT  NK2
+       LI   R0,141*64
+       CLR  @PVX
+NK2    MOV  R0,@PX
+       SRL  R0,6
+       MOV  R0,@PIPX
+       MOV  @PVY,R1               a slow one still gets there
+       ABS  R1
+       CI   R1,80
+       JHE  $+6
+       LI   R1,80
+       LI   R2,54*64
+       MOV  @PY,R0
+       CI   R0,240*64
+       JHE  NK3
+       S    R1,R0                 top net
+       C    R0,R2
+       JGT  NK5
+       JMP  NK4
+NK3    LI   R2,425*64
+       A    R1,R0
+       C    R0,R2
+       JL   NK5
+NK4    MOV  R2,R0                 the back
+       MOV  @PVX,R1
+       SRA  R1,2
+       MOV  R1,@PVX
+NK5    MOV  R0,@PY
+       SRL  R0,6
+       MOV  R0,@PIPY
+       RT
+SWHIS  .enter
+       BL   @COAST
+       DEC  @TIMER
+       JNE  SW9
+       BL   @FACEUP
+       BL   @CAMNOW
+SW9    .leave
+SGOAL  .enter
+       BL   @NETPUK
+       BL   @COAST
+       MOV  @TIMER,R0             the lamp: the border flashes
+       ANDI R0,4
+       JEQ  $+6
+       LI   R0,8
+       MOV  R0,@FLASHB
+       DEC  @TIMER
+       JNE  SG9
+       CLR  @FLASHB
+       MOV  @PERIOD,R0
+       CI   R0,4
+       JNE  SG5
+       LI   R0,5                  sudden death: over
+       MOV  R0,@STATE
+       JMP  SG9
+SG5    LI   R0,128
+       MOV  R0,@FOX
+       LI   R0,240
+       MOV  R0,@FOY
+       BL   @FACEUP
+       BL   @CAMNOW
+SG9    .leave
+* faceoff: TIMER counts down to the drop, then below 0 until somebody wins
+SFACE  .enter
+       DEC  @TIMER
+       MOV  @TIMER,R0
+       JGT  SF20
+       JNE  SF1
+       LI   R0,SNDROP
+       BL   @PLAYS
+SF1    MOV  @TIMER,R5             updates since the drop
+       NEG  R5
+       CLR  R6                    winner
+       LI   R4,TMA
+       LI   R7,EARLY0
+       BL   @FOPRES
+       MOV  R0,R3
+       LI   R4,TMB
+       LI   R7,EARLY1
+       BL   @FOPRES
+       MOV  R0,R8
+       MOV  R3,R3
+       JEQ  SF3
+       MOV  R8,R8
+       JEQ  SF4
+       BL   @RANDOM               together: a coin
+       ANDI R0,>0100
+       JEQ  SF4
+       JMP  SF5
+SF3    MOV  R8,R8
+       JNE  SF5
+       CI   R5,40
+       JL   SF9
+       JMP  SF4
+SF4    LI   R4,TMA
+       JMP  SF6
+SF5    LI   R4,TMB
+SF6    CLR  @STATE                back to a defenceman
+       SETO @CLKRUN
+       MOV  @BA_(R4),R9
+       MOV  R9,@LASTP
+       MOV  R9,R8
+       AI   R8,PSZ*3
+       BL   @RANDOM
+       ANDI R0,>0100
+       JEQ  $+6
+       AI   R8,PSZ
+       BL   @PASSTO
+SF9    .leave
+SF20   MOV  @JSA+JE_,R0           too soon: wait FOWAIT updates after the drop
+       JEQ  SF21
+       SETO @EARLY0
+SF21   MOV  @JSB+JE_,R0
+       JEQ  SF9
+       SETO @EARLY1
+       .leave
+* R4 = team, R7 = its too-soon flag, R5 = time since the drop -> R0 not 0: pressed
+FOPRES MOV  @JOY_(R4),R1
+       JEQ  FP5
+       MOV  @JE_(R1),R0
+       JEQ  FP9
+       MOV  *R7,R2
+       JEQ  FP9
+       C    R5,@FOWAIT
+       JHE  FP9
+       CLR  R0
+FP9    RT
+FP5    CLR  R0
+       C    R5,@CREACT
+       JL   FP9
+       SETO R0
+       RT
+* ------------------------------------------------ teams, 32 bytes each: name with short name, road colour and colour, speed shot check goalie, numbers
+TEAMS  TEXT 'AN'
+       TEXT 'ANAHEIM     A '
+       DATA >0109,3,4,3,3
+       BYTE 19,11,53,6,28,1
+       TEXT 'BO'
+       TEXT 'BOSTON      S '
+       DATA >010A,3,3,5,3
+       BYTE 37,16,24,77,4,30
+       TEXT 'BU'
+       TEXT 'BUFFALO     F '
+       DATA >0A04,4,4,2,3
+       BYTE 72,9,25,26,55,31
+       TEXT 'CG'
+       TEXT 'CALGARY     Y '
+       DATA >0A08,3,3,4,4
+       BYTE 10,12,34,5,20,32
+       TEXT 'CA'
+       TEXT 'CAROLINA    R '
+       DATA >0108,5,3,3,3
+       BYTE 20,37,88,74,4,31
+       TEXT 'CH'
+       TEXT 'CHICAGO     I '
+       DATA >0106,3,4,4,3
+       BYTE 27,10,28,7,24,31
+       TEXT 'CO'
+       TEXT 'COLORADO    L '
+       DATA >0506,5,5,2,2
+       BYTE 29,96,13,8,49,33
+       TEXT 'CB'
+       TEXT 'COLUMBUS    J '
+       DATA >0604,3,3,4,3
+       BYTE 38,21,91,58,3,35
+       TEXT 'DA'
+       TEXT 'DALLAS      L '
+       DATA >010C,4,3,3,3
+       BYTE 9,14,23,5,2,35
+       TEXT 'DE'
+       TEXT 'DETROIT     T '
+       DATA >0108,5,4,2,3
+       BYTE 19,91,13,3,16,30
+       TEXT 'ED'
+       TEXT 'EDMONTON    M '
+       DATA >0409,5,5,2,2
+       BYTE 97,29,18,2,25,35
+       TEXT 'FL'
+       TEXT 'FLORIDA     A '
+       DATA >0406,3,3,5,4
+       BYTE 16,23,13,5,42,72
+       TEXT 'LI'
+       TEXT 'LONG ISLAND   '
+       DATA >0905,2,3,4,5
+       BYTE 22,9,19,5,23,31
+       TEXT 'LA'
+       TEXT 'LOS ANGELES   '
+       DATA >0D01,3,5,2,3
+       BYTE 99,20,7,4,33,32
+       TEXT 'MI'
+       TEXT 'MINNESOTA   N '
+       DATA >060C,4,3,3,4
+       BYTE 36,12,97,46,7,34
+       TEXT 'MT'
+       TEXT 'MONTREAL    L '
+       DATA >0408,3,2,3,5
+       BYTE 11,21,8,28,43,33
+       TEXT 'NS'
+       TEXT 'NASHVILLE   H '
+       DATA >040A,3,3,3,5
+       BYTE 9,14,92,59,6,35
+       TEXT 'NJ'
+       TEXT 'NEW JERSEY    '
+       DATA >0108,4,3,2,5
+       BYTE 86,13,63,7,27,30
+       TEXT 'NY'
+       TEXT 'NEW YORK      '
+       DATA >0804,4,3,2,4
+       BYTE 26,9,22,2,25,35
+       TEXT 'OT'
+       TEXT 'OTTAWA      T '
+       DATA >0106,4,3,4,3
+       BYTE 18,7,28,85,72,35
+       TEXT 'PH'
+       TEXT 'PHILADELPHIAI '
+       DATA >0109,3,3,5,3
+       BYTE 88,10,17,6,55,27
+       TEXT 'PI'
+       TEXT 'PITTSBURGH  T '
+       DATA >0A01,4,5,2,3
+       BYTE 66,87,68,58,8,35
+       TEXT 'SE'
+       TEXT 'SEATTLE     A '
+       DATA >0605,3,3,3,4
+       BYTE 10,7,17,6,62,31
+       TEXT 'SJ'
+       TEXT 'SAN JOSE      '
+       DATA >0102,3,4,3,3
+       BYTE 12,39,71,44,88,29
+       TEXT 'ST'
+       TEXT 'ST LOUIS    L '
+       DATA >0A05,2,5,4,3
+       BYTE 16,25,91,44,2,30
+       TEXT 'TB'
+       TEXT 'TAMPA BAY     '
+       DATA >0104,4,4,2,4
+       BYTE 21,91,86,77,27,35
+       TEXT 'TO'
+       TEXT 'TORONTO     R '
+       DATA >0104,3,3,4,4
+       BYTE 93,14,17,3,34,29
+       TEXT 'UT'
+       TEXT 'UTAH        A '
+       DATA >0105,4,3,3,3
+       BYTE 9,8,11,98,27,70
+       TEXT 'VA'
+       TEXT 'VANCOUVER   N '
+       DATA >0C04,3,4,3,4
+       BYTE 33,40,6,43,57,35
+       TEXT 'VG'
+       TEXT 'VEGAS       S '
+       DATA >010A,4,4,3,3
+       BYTE 61,9,81,27,7,33
+       TEXT 'WS'
+       TEXT 'WASHINGTON  H '
+       DATA >0408,2,5,4,3
+       BYTE 8,19,77,74,43,32
+       TEXT 'WP'
+       TEXT 'WINNIPEG    G '
+       DATA >0804,3,3,4,4
+       BYTE 55,81,27,44,4,37

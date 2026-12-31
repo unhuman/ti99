@@ -1,0 +1,7 @@
+artifacts/
+scratchpad/
+# TI console ROMs for the emulator: not ours to publish
+tools/roms/
+# the game itself is hand-written assembly (the repository ignores *.a99 as compiler output)
+!src/*.a99
+!tools/snd-first.a99

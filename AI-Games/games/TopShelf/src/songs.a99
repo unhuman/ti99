@@ -1,0 +1,62 @@
+* songs.a99 -- between periods: one of the songs in bank 7 (tools/songs.py), never the last one again.  It is written out as an
+* effect like those of sound.a99 at SNGBUF, for ever round, and started.  In the cart: volume, (time, note).., 0 for each voice
+SONG   .enter
+       BL   @RANDOM
+       LI   R1,NSONGS
+       MPY  R0,R1
+       INC  R1                    1 ... NSONGS; 0 = none yet
+       C    R1,@LASTSG
+       JNE  SG1
+       INC  R1
+       CI   R1,NSONGS
+       JLE  SG1
+       LI   R1,1
+SG1    MOV  R1,@LASTSG
+       SLA  R1,1
+       LI   R0,>600E
+       MOV  R0,*R0
+       MOV  @DSONGS-2(R1),R4
+       LI   R5,SNGBUF
+       LI   R6,SNGBUF+16
+       LI   R0,1                  priority
+       MOV  R0,*R5+
+       CLR  R7                    voice x 8
+SG2    MOV  R7,*R5+
+       MOV  R6,*R5+
+       MOV  R6,R8
+       CLR  R9
+       MOVB *R4+,R9               volume
+SG3    MOVB *R4+,R1               time
+       JEQ  SG6
+       CLR  R2
+       MOVB *R4+,R2               note
+       JEQ  SG4
+       SRL  R2,7
+       MOV  @DPITCH(R2),R2
+       AI   R1,->0200
+       MOVB R1,*R6+
+       MOVB R9,*R6+
+       MOV  R2,*R6+
+       LI   R1,>0200              the last bit softer: notes of one pitch part
+       MOVB R1,*R6+
+       MOV  R9,R1
+       AI   R1,>0500
+       MOVB R1,*R6+
+       MOV  R2,*R6+
+       JMP  SG3
+SG4    MOVB R1,*R6+
+       LI   R1,>0F00
+       MOVB R1,*R6+
+       LI   R1,500
+       MOV  R1,*R6+
+       JMP  SG3
+SG6    LI   R1,>FF00
+       MOV  R1,*R6+
+       MOV  R8,*R6+
+       AI   R7,8
+       CI   R7,24
+       JL   SG2
+       SETO *R5
+       LI   R0,SNGBUF
+       BL   @PLAYS
+       .leave

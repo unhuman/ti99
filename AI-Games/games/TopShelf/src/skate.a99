@@ -1,0 +1,315 @@
+* skate.a99 -- all twelve move; bodies meet
+MOVALL .enter
+       LI   R9,PL
+MA1    BL   @MOVEP
+       AI   R9,PSZ
+       BL   @MOVEP                two men between looks at the clock
+       AI   R9,PSZ
+       BL   @POLL
+       CI   R9,PLEND
+       JL   MA1
+       .leave
+*
+MOVEP  MOV  @DN_(R9),R0
+       CI   R0,GONE
+       JL   $+4
+       RT                         in the box
+       MOV  @CO_(R9),R0
+       JEQ  MP1
+       DEC  @CO_(R9)
+MP1    MOV  @PO_(R9),R0
+       JEQ  MP2
+       DEC  @PO_(R9)
+MP2    MOV  @RO_(R9),R0
+       CI   R0,10
+       JNE  MP3
+       RT                         goalies slide by themselves
+MP3    MOV  @MD_(R9),R1
+       MOV  @DN_(R9),R0
+       JEQ  MP4
+       DEC  @DN_(R9)
+       LI   R1,8
+MP4    CLR  R3                    wanted velocity
+       CLR  R4
+       LI   R8,4                  glide
+       CI   R1,8
+       JEQ  MP20
+       LI   R8,3
+* turn one step toward it
+       MOV  @DIR_(R9),R2
+       MOV  R1,R5
+       S    R2,R5
+       ANDI R5,7
+       JEQ  MP7
+       CI   R5,4
+       JH   MP5
+       INC  R2
+       JMP  MP6
+MP5    DEC  R2
+MP6    ANDI R2,7
+       MOV  R2,@DIR_(R9)
+MP7    MOV  @SP_(R9),R5
+       MOV  R1,R2
+       ANDI R2,1
+       JEQ  MP8
+       MOV  @SD_(R9),R5
+MP8    MOV  @CK_(R9),R0
+       JEQ  MP9
+       DEC  @CK_(R9)
+       MOV  R5,R0
+       SRL  R0,2
+       A    R0,R5
+MP9    C    R9,@OWNER
+       JNE  MP10
+       MOV  R5,R0
+       SRL  R0,4
+       S    R0,R5
+MP10   SLA  R1,1
+       MOV  @SGX(R1),R0
+       JEQ  MP12
+       JGT  MP11
+       S    R5,R3                 from 0
+       JMP  MP12
+MP11   MOV  R5,R3
+MP12   MOV  @SGY(R1),R0
+       JEQ  MP20
+       JGT  MP13
+       S    R5,R4
+       JMP  MP20
+MP13   MOV  R5,R4
+MP20   MOV  R8,R0                 v = v + (wanted - v) / 8 (16 gliding)
+       MOV  @VX_(R9),R5
+       S    R5,R3
+       MOV  R3,R1
+       ABS  R1
+       CI   R1,16
+       JL   MP21
+       SRA  R3,0
+MP21   A    R3,R5
+       MOV  R5,@VX_(R9)
+       MOV  @VY_(R9),R6
+       S    R6,R4
+       MOV  R4,R1
+       ABS  R1
+       CI   R1,16
+       JL   MP22
+       SRA  R4,0
+MP22   A    R4,R6
+       MOV  R6,@VY_(R9)
+       MOV  R5,R1                 stride goes with the distance
+       ABS  R1
+       MOV  R6,R2
+       ABS  R2
+       A    R1,@AN_(R9)
+       A    R2,@AN_(R9)
+* place, boards
+       A    *R9,R5
+       CI   R5,17*64
+       JGT  MP23
+       LI   R5,17*64
+       CLR  @VX_(R9)
+MP23   CI   R5,238*64
+       JLT  MP24
+       LI   R5,238*64
+       CLR  @VX_(R9)
+MP24   A    @PY_(R9),R6
+       CI   R6,25*64
+       JGT  MP25
+       LI   R6,25*64
+       CLR  @VY_(R9)
+MP25   CI   R6,461*64
+       JLT  MP26
+       LI   R6,461*64
+       CLR  @VY_(R9)
+MP26   MOV  R5,R1
+       SRL  R1,6
+       MOV  R6,R2
+       SRL  R2,6
+* the nets are solid
+       CI   R1,105
+       JL   MP30
+       CI   R1,151
+       JH   MP30
+       CI   R2,46
+       JL   MP30
+       CI   R2,64
+       JLE  MP27
+       CI   R2,418
+       JL   MP30
+       CI   R2,438
+       JH   MP30
+MP27   MOV  @IX_(R9),R3           came from the side: stop sideways, else up/down
+       CI   R3,105
+       JL   MP28
+       CI   R3,151
+       JH   MP28
+       CLR  @VY_(R9)
+       MOV  @PY_(R9),R6
+       MOV  R6,R2
+       SRL  R2,6
+       JMP  MP30
+MP28   CLR  @VX_(R9)
+       LI   R5,104*64+32          not *R9: a push (MEET) may have put him through the side
+       CI   R3,128
+       JL   $+6
+       LI   R5,152*64
+       MOV  R5,R1
+       SRL  R1,6
+MP30   MOV  R5,*R9
+       MOV  R6,@PY_(R9)
+       MOV  R1,@IX_(R9)
+       MOV  R2,@IY_(R9)
+       RT
+* ------------------------------------------------ bodies: each skater against the other team's
+BODIES .enter
+       BL   @BOX5
+       LI   R9,PL
+BO1    MOV  @DN_(R9),R5
+       JNE  BO9
+       MOV  @IX_(R9),R6
+       AI   R6,10
+BOR0   MOV  R6,R5                 within 10 dots across?
+       S    R0,R5
+       CI   R5,21
+       JL   BOH0
+BOR1   MOV  R6,R5
+       S    R1,R5
+       CI   R5,21
+       JL   BOH1
+BOR2   MOV  R6,R5
+       S    R2,R5
+       CI   R5,21
+       JL   BOH2
+BOR3   MOV  R6,R5
+       S    R3,R5
+       CI   R5,21
+       JL   BOH3
+BOR4   MOV  R6,R5
+       S    R4,R5
+       CI   R5,21
+       JL   BOH4
+BO9    AI   R9,PSZ
+       CI   R9,PL+200
+       JL   BO1
+       BL   @POLL
+       .leave
+BOH0   LI   R8,PL+240
+       LI   R7,BOR1
+       JMP  BOHIT
+BOH1   LI   R8,PL+280
+       LI   R7,BOR2
+       JMP  BOHIT
+BOH2   LI   R8,PL+320
+       LI   R7,BOR3
+       JMP  BOHIT
+BOH3   LI   R8,PL+360
+       LI   R7,BOR4
+       JMP  BOHIT
+BOH4   LI   R8,PL+400
+       LI   R7,BO9
+BOHIT  MOV  @IY_(R8),R5           and within 9 lines, and on his feet
+       S    @IY_(R9),R5
+       ABS  R5
+       CI   R5,10
+       JHE  BOHX
+       MOV  @DN_(R8),R5
+       JNE  BOHX
+       DECT R10
+       MOV  R7,*R10
+       BL   @MEET
+       BL   @POLL
+       MOV  *R10+,R7
+       MOV  @DN_(R9),R5
+       JEQ  $+6
+       LI   R7,BO9                down: he is done
+       BL   @BOX5
+       MOV  @IX_(R9),R6
+       AI   R6,10
+BOHX   B    *R7
+* places across of the second team's skaters -> R0-R4
+BOX5   MOV  @PL+240+IX_,R0
+       MOV  @PL+280+IX_,R1
+       MOV  @PL+320+IX_,R2
+       MOV  @PL+360+IX_,R3
+       MOV  @PL+400+IX_,R4
+       RT
+* R9 and R8 touch
+MEET   .enter
+       MOV  @CK_(R9),R1
+       MOV  @CK_(R8),R2
+       JEQ  ME1
+       MOV  R1,R1
+       JEQ  ME2                   only R8 lunges: R9 falls
+       C    R1,R2                 both: the later lunge wins
+       JL   ME2
+       JMP  ME3
+ME1    MOV  R1,R1
+       JNE  ME3
+* nobody lunges: push apart, poke at the puck
+       MOV  @PPUSH,R0
+       MOV  @IX_(R9),R1
+       C    R1,@IX_(R8)
+       JL   ME0
+       NEG  R0
+ME0    S    R0,*R9
+       A    R0,*R8
+       C    R9,@OWNER
+       JEQ  ME5
+       C    R8,@OWNER
+       JNE  MEX
+       MOV  R9,R7                 R7 pokes, R8 has it
+       JMP  ME6
+ME5    MOV  R8,R7
+ME6    BL   @RANDOM
+       MOV  @TM_(R7),R1
+       MOV  @RCK_(R1),R2
+* rating / 128 a touch x pace, a computer's by level too
+       MOV  @JOY_(R1),R3
+       JNE  ME7
+       A    @LEVEL,R2
+ME7    MPY  @PMUL,R2
+       SLA  R3,2
+       C    R0,R3
+       JHE  MEX
+       MOV  @OWNER,R1             he loses it, the poker is first on it
+       LI   R0,14
+       MOV  R0,@CO_(R1)
+       CLR  @OWNER
+       MOV  R7,@LASTP
+       MOV  @VX_(R7),@PVX
+       MOV  @VY_(R7),@PVY
+       CLR  @CO_(R7)
+       LI   R0,SNPOKE
+       BL   @PLAYS
+       JMP  MEX
+ME2    MOV  R9,R7                 R7 falls, R6 hit him
+       MOV  R8,R6
+       JMP  ME4
+ME3    MOV  R8,R7
+       MOV  R9,R6
+ME4    BL   @HEAT
+       MOV  @PDOWN,@DN_(R7)
+       CLR  @CK_(R7)
+       CLR  @CK_(R6)
+       MOV  @VX_(R6),@VX_(R7)
+       MOV  @VY_(R6),@VY_(R7)
+       MOV  @TM_(R6),R1
+       INC  @HI_(R1)
+       C    R7,@OWNER
+       JNE  ME8
+       CLR  @OWNER
+       MOV  R6,@LASTP
+       BL   @RANDOM
+       SRA  R0,8
+       A    @VX_(R6),R0
+       MOV  R0,@PVX
+       MOV  @VY_(R6),R0
+       SRA  R0,1
+       MOV  R0,@PVY
+ME8    LI   R0,20
+       MOV  R0,@CO_(R7)
+       LI   R0,24
+       MOV  R0,@EXCITE
+       LI   R0,SNHIT
+       BL   @PLAYS
+MEX    .leave

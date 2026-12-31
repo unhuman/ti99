@@ -1,0 +1,145 @@
+* help.a99 -- the instruction pages, from the title with I (tools/help.py, bank 7).  Each page wipes down over the last
+* one, a text line at a time, and the tune plays on.
+HELP   .enter
+       SETO @ANYL                 I is still down
+       CLR  @HPAGE
+       LI   R0,SNCLIK
+       BL   @PLAYS
+HP1    BL   @HPDRAW
+HP2    BL   @WAITF
+       BL   @SNDTIC
+       BL   @INPUT
+       MOV  @KEYN,R0
+       CI   R0,9
+       JEQ  HP9
+       BL   @IKEY                 the title must not take a held key for a new one
+       MOV  @JSA+JD_,@CODE
+       BL   @ANYKEY
+       JEQ  HP2
+       LI   R1,JSA+JD_            left, straight or slanting, goes back
+       BL   @LEFTQ
+       JEQ  HP3
+       LI   R1,JSB+JD_
+       BL   @LEFTQ
+       JNE  HP5
+HP3    MOV  @HPAGE,R0
+       JEQ  HP2
+       DEC  @HPAGE
+       JMP  HP6
+HP5    INC  @HPAGE                on; after the last one the title
+       MOV  @HPAGE,R0
+       CI   R0,NHELP
+       JHE  HP9
+HP6    LI   R0,SNCLIK
+       BL   @PLAYS
+       JMP  HP1
+HP9    .leave
+* direction at R1 is 5, 6 or 7 -> EQ
+LEFTQ  MOV  *R1,R0
+       AI   R0,-5
+       CI   R0,2
+       JH   LQ9
+       C    R0,R0
+LQ9    RT
+* a key, stick or button goes down after all were up -> NE; FCTN, SHIFT and CTRL alone are none; uses R0-R2
+ANYKEY MOVB @KB,R0
+       ANDI R0,>0700
+       LI   R1,KB+1
+AK1    SOCB *R1+,R0
+       CI   R1,KB+8
+       JL   AK1
+       MOV  @ANYL,R1
+       MOV  R0,@ANYL
+       MOV  R1,R1
+       JNE  AK2
+       MOV  R0,R0
+       RT
+AK2    C    R0,R0                 one was down already
+       RT
+* a new press of I -> NE; uses R0 R1
+IKEY   MOVB @KB+2,R0
+       ANDI R0,>0400
+       MOV  @IKEYL,R1
+       MOV  R0,@IKEYL
+       XOR  R0,R1                 it changed
+       ANDI R1,>0400
+       JEQ  IK9
+       MOV  R0,R0                 and is down now
+IK9    RT
+HPDRAW .enter
+       LI   R0,>1B00              no sprites meanwhile
+       LI   R1,>D000
+       LI   R2,1
+       BL   @VFILL
+       LI   R0,>600E              the page to RAM: PRINT needs the font's bank
+       MOV  R0,*R0
+       MOV  @HPAGE,R1
+       SLA  R1,1
+       MOV  @DHELP+2(R1),R2
+       MOV  @DHELP(R1),R1
+       LI   R0,SNGBUF
+HD1    MOVB *R1+,*R0+
+       C    R1,R2
+       JL   HD1
+       LI   R1,SNGBUF
+       MOV  R1,@HPTR
+       CLR  @HROW
+HD2    MOV  @HROW,R0
+       SWPB R0                    256 bytes a line
+       MOV  R0,R7
+       CLR  R1
+       LI   R2,256
+       BL   @VFILL
+       MOV  R7,R0
+       AI   R0,>2000
+       LI   R1,>1F00
+       LI   R2,256
+       BL   @VFILL
+       BL   @HTICK
+HD3    MOV  @HPTR,R1
+       MOVB *R1,R0
+       SRL  R0,8
+       C    R0,@HROW
+       JNE  HD5
+       INC  R1
+       SLA  R0,5
+       MOVB *R1+,R2
+       SRL  R2,8
+       A    R2,R0
+       MOVB *R1+,R3
+       MOV  R1,R2
+HD4    MOVB *R2+,R4
+       JNE  HD4
+       MOV  R2,@HPTR
+       BL   @PRINT
+       BL   @HTICK
+       JMP  HD3
+HD5    INC  @HROW
+       MOV  @HROW,R0
+       CI   R0,24
+       JL   HD2
+       LI   R0,>1B00              the men
+       BL   @VWA
+       MOV  @HPTR,R1
+       INC  R1
+HD6    MOVB *R1+,R0
+       MOVB R0,*R15
+       CI   R0,>D000
+       JHE  HD9
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       JMP  HD6
+HD9    .leave
+* the tune's step, when its two frames are over
+HTICK  .enter
+       TB   2
+       JEQ  HT9
+       MOVB @VDPST,R0
+       INC  @FRAMES
+       MOV  @FRAMES,R0
+       CI   R0,2
+       JL   HT9
+       CLR  @FRAMES
+       BL   @SNDTIC
+HT9    .leave

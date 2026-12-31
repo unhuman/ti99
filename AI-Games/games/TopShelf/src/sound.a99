@@ -1,0 +1,124 @@
+* sound.a99 -- four voices, 30 steps a second.  A step: BYTE time, attenuation; DATA divisor (noise: control).
+* time 0 = end, >FF = go on at the word after.  An effect: DATA priority, voice x 8, steps, voice x 8, steps, -1
+QUIET  LI   R0,>9FBF
+       MOVB R0,@SOUND
+       SWPB R0
+       MOVB R0,@SOUND
+       LI   R0,>DFFF
+       MOVB R0,@SOUND
+       SWPB R0
+       MOVB R0,@SOUND
+       LI   R0,VOICE
+QU1    CLR  *R0+
+       CI   R0,VOICE+32
+       JL   QU1
+       SETO @NOISEC
+       SETO @CROWDV
+       RT
+* start effect R0; uses R0-R3 only
+PLAYS  MOV  @DEMO,R1
+       JNE  PY9
+       MOV  *R0+,R1
+PY1    MOV  *R0+,R2
+       JLT  PY9
+       MOV  *R0+,R3
+       AI   R2,VOICE
+       C    @4(R2),R1             something more important plays there
+       JGT  PY1
+       MOV  R3,*R2+
+       LI   R3,1
+       MOV  R3,*R2+
+       MOV  R1,*R2
+       JMP  PY1
+PY9    RT
+SNDTIC .enter
+       CLR  R4                    voice x 8
+ST10   MOV  @VOICE(R4),R3
+       JEQ  ST19
+       DEC  @VOICE+2(R4)
+       JNE  ST19
+ST11   MOVB *R3+,R0
+       JNE  ST12
+       CLR  @VOICE(R4)            end
+       CLR  @VOICE+4(R4)
+       LI   R1,>0F00
+       BL   @ATTEN
+       SETO @CROWDV
+       JMP  ST19
+ST12   CI   R0,>FF00
+       JL   ST13
+       INC  R3
+       MOV  *R3,R3
+       JMP  ST11
+ST13   SRL  R0,8
+       MOV  R0,@VOICE+2(R4)
+       MOVB *R3+,R1
+       MOV  *R3+,R2
+       MOV  R3,@VOICE(R4)
+       CI   R4,24
+       JEQ  ST15
+       MOV  R2,R0                 tone: low 4 bits, then 6
+       ANDI R0,15
+       SLA  R0,8
+       MOV  R4,R5
+       SLA  R5,10
+       A    R5,R0
+       AI   R0,>8000
+       MOVB R0,@SOUND
+       SRL  R2,4
+       SWPB R2
+       MOVB R2,@SOUND
+       JMP  ST16
+ST15   C    R2,@NOISEC
+       JEQ  ST16
+       MOV  R2,@NOISEC
+       SWPB R2
+       MOVB R2,@SOUND
+ST16   ANDI R1,>FF00
+       BL   @ATTEN
+ST19   AI   R4,8
+       CI   R4,32
+       JL   ST10
+* crowd, when the noise is free
+       MOV  @VOICE+24,R0
+       JNE  ST29
+       LI   R1,15
+       MOV  @PAUSED,R0
+       SOC  @DEMO,R0
+       JNE  ST20
+       MOV  @INGAME,R0
+       JEQ  ST20
+       MOV  @EXCITE,R0
+       SRL  R0,2
+       LI   R1,13
+       S    R0,R1
+       CI   R1,7
+       JGT  $+6
+       LI   R1,7
+       MOV  @VOICE,R0             an effect: the crowd steps back
+       SOC  @VOICE+8,R0
+       SOC  @VOICE+16,R0
+       JEQ  ST20
+       CI   R1,12
+       JGT  ST20
+       LI   R1,12
+ST20   C    R1,@CROWDV
+       JEQ  ST29
+       MOV  R1,@CROWDV
+       LI   R2,>00E6
+       C    R2,@NOISEC
+       JEQ  ST21
+       MOV  R2,@NOISEC
+       SWPB R2
+       MOVB R2,@SOUND
+ST21   SWPB R1
+       LI   R4,24
+       BL   @ATTEN
+ST29   .leave
+* R4 = voice x 8, R1 = attenuation (high byte); keeps all but R0 R1
+ATTEN  MOV  R4,R0
+       SLA  R0,10
+       A    R0,R1
+       AI   R1,>9000
+       MOVB R1,@SOUND
+       RT

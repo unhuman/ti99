@@ -1,0 +1,349 @@
+* sys.a99 -- VDP, input, numbers, flip
+* R0 = VRAM address: write from there
+VWA    ORI  R0,>4000
+VRA    SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       RT
+* R0 = register value + number (>8n00 | value)
+VREG   SWPB R0
+       MOVB R0,@VDPWA
+       SWPB R0
+       MOVB R0,@VDPWA
+       RT
+* fill R2 bytes with R1 (high byte) from R0
+VFILL  .enter
+       BL   @VWA
+VF1    MOVB R1,*R15
+       DEC  R2
+       JNE  VF1
+       .leave
+* R1 = source, R2 = bytes (a multiple of 8), R0 = VRAM
+VCOPY  .enter
+       BL   @VWA
+       SRL  R2,3
+       BL   @FCOPY
+       .leave
+FCOPYS MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       DEC  R2
+       JNE  FCOPYS
+       RT
+RCOPYS EQU  $
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       DEC  R2
+       JNE  RCOPYS
+       RT
+* see whether a video frame has ended (call at least once a frame, every 6000 cycles in play; uses R0).
+* A finished picture is shown from here, 2 frames or more after the last one, while the next update is
+* already being worked out.  Never call it between setting a VDP address and using it.
+POLL   TB   2
+       JEQ  POLLX
+       MOVB @VDPST,R0
+       INC  @FRAMES
+       MOV  @READY,R0
+       JEQ  POLLA
+       MOV  @FRAMES,R0
+       CI   R0,2
+       JL   POLLA
+       MOVB @FLPN+1,@VDPWA
+       MOVB @FLPN,@VDPWA
+       MOVB @FLPS+1,@VDPWA
+       MOVB @FLPS,@VDPWA
+       MOVB @FLPB+1,@VDPWA
+       MOVB @FLPB,@VDPWA
+       MOV  R0,@FLASTN
+       CLR  @FRAMES
+       CLR  @READY
+       MOV  @FLP2,@SATX
+POLLX  RT
+POLLA  MOV  @SATX,R0              the same picture once more: its other sprite table
+       JEQ  POLLX
+       MOVB @SATX+1,@VDPWA
+       MOVB @SATX,@VDPWA
+       LI   R0,1
+       XOR  @SATX,R0
+       MOV  R0,@SATX
+       RT
+* wait until the picture made last is on the screen
+SHOWN  .enter
+SH0    BL   @POLL
+       MOV  @READY,R0
+       JNE  SH0
+       .leave
+* wait for the end of a frame, at least the 2nd since the last call
+WAITF  .enter
+       BL   @POLL
+WF1    TB   2
+       JEQ  WF1
+       MOVB @VDPST,R0
+       INC  @FRAMES
+       MOV  @FRAMES,R0
+       CI   R0,2
+       JL   WF1
+       MOV  R0,@FLASTN
+       CLR  @FRAMES
+       .leave
+* R0 = a random word; uses R1
+RANDOM MOV  @SEED,R0
+       LI   R1,>6255
+       MPY  R1,R0
+       AI   R1,>3619
+       MOV  R1,@SEED
+       MOV  R1,R0
+       SWPB R0
+       RT
+* sticks and keys; in a game without a second person columns 3, 4 and 7 (his stick and keys, 4-6) are left out
+INPUT  .enter
+       SETO R7
+       LI   R8,>0800
+       MOV  @INGAME,R0
+       JEQ  IN0
+       MOV  @PLAY2,R0
+       SOC  @DEMO,R0
+       JNE  IN0
+       LI   R7,>0300
+       LI   R8,>0700
+IN0    EQU  $
+       LI   R12,>002A             ALPHA LOCK line high
+       SBO  0
+       CLR  R1
+       LI   R2,KB
+IN1    LI   R12,>0024
+       LDCR R1,3
+       LI   R12,>0006
+       SRC  R4,8                  time for the lines to settle
+       STCR R3,8
+       INV  R3
+       MOVB R3,*R2+
+       AI   R1,>0100
+       C    R1,R7
+       JEQ  IN1A
+       C    R1,R8
+       JL   IN1
+       JMP  IN1B
+IN1A   CLR  R3
+       MOVB R3,*R2+
+       MOVB R3,*R2+
+       LI   R1,>0500
+       JMP  IN1
+IN1B   CLR  R12
+* player 1: joystick 1, or E S D X and Q
+       MOVB @KB+6,R3
+       SRL  R3,8
+       MOVB @KB+1,R4              S left, X down
+       MOVB @KB+2,R5              E up, D right
+       COC  @B2000,R4
+       JNE  $+6
+       ORI  R3,2
+       COC  @B8000,R4
+       JNE  $+6
+       ORI  R3,8
+       COC  @B4000,R5
+       JNE  $+6
+       ORI  R3,16
+       COC  @B2000,R5
+       JNE  $+6
+       ORI  R3,4
+       MOVB @KB+5,R4
+       COC  @B4000,R4
+       JNE  $+6
+       ORI  R3,1
+       LI   R6,JSA
+       BL   @STICK
+       CI   R8,>0700
+       JEQ  IN2
+* player 2: joystick 2, or I J K M and Y
+       MOVB @KB+7,R3
+       SRL  R3,8
+       MOVB @KB+3,R4              J left, M down
+       MOVB @KB+2,R5              I up, K right
+       COC  @B0200,R4
+       JNE  $+6
+       ORI  R3,2
+       COC  @B0100,R4
+       JNE  $+6
+       ORI  R3,8
+       COC  @B0400,R5
+       JNE  $+6
+       ORI  R3,16
+       COC  @B0200,R5
+       JNE  $+6
+       ORI  R3,4
+       MOVB @KB+4,R4
+       COC  @B0400,R4
+       JNE  $+6
+       ORI  R3,1
+       LI   R6,JSB
+       BL   @STICK
+IN2    EQU  $
+* one key: 1-6 P, FCTN 8 or 9 (as 9); a new press only
+       CLR  R0
+       MOVB @KB+5,R3
+       COC  @B1000,R3
+       JNE  $+6
+       LI   R0,1
+       COC  @B0400,R3
+       JNE  $+6
+       LI   R0,16
+       MOVB @KB+1,R3
+       COC  @B1000,R3
+       JNE  $+6
+       LI   R0,2
+       MOVB @KB+2,R4
+       COC  @B1000,R4
+       JNE  $+6
+       LI   R0,3
+       MOVB @KB,R5
+       COC  @B1000,R5             FCTN
+       JNE  IN5
+       CLR  R0
+       COC  @B0800,R4             8
+       JEQ  IN4
+       COC  @B0800,R3             9
+       JNE  IN5
+IN4    LI   R0,9
+IN5    MOVB @KB+3,R3
+       COC  @B1000,R3
+       JNE  $+6
+       LI   R0,4
+       MOVB @KB+4,R3
+       COC  @B1000,R3
+       JNE  $+6
+       LI   R0,5
+       COC  @B0800,R3
+       JNE  $+6
+       LI   R0,6
+       CLR  @KEYN
+       C    R0,@KEYL
+       JEQ  IN6
+       MOV  R0,@KEYL
+       MOV  R0,@KEYN
+IN6    .leave
+* R3 = fire 1, left 2, right 4, down 8, up 16; R6 = stick
+STICK  MOV  R3,R4
+       SRL  R4,1
+       ANDI R4,15
+       MOVB @STDIR(R4),R5
+       SRL  R5,8
+       MOV  R5,*R6
+       CLR  @JE_(R6)
+       CLR  @JR_(R6)
+       ANDI R3,1
+       JEQ  ST2
+       MOV  @JH_(R6),R4
+       JNE  ST1
+       SETO @JE_(R6)
+       CLR  @JT_(R6)
+ST1    INC  @JT_(R6)
+       MOV  R3,@JH_(R6)
+       RT
+ST2    MOV  @JH_(R6),R4
+       JEQ  ST3
+       SETO @JR_(R6)
+ST3    CLR  @JH_(R6)
+       RT
+STDIR  BYTE 8,6,2,8,4,5,3,4,0,7,1,0,8,6,2,8
+B8000  DATA >8000
+B4000  DATA >4000
+B2000  DATA >2000
+B1000  DATA >1000
+B0800  DATA >0800
+B0400  DATA >0400
+B0200  DATA >0200
+B0100  DATA >0100
+* R3 = dx, R4 = dy -> R0 = direction 0-7, 8 when there (|dx|+|dy| < 7); uses R1 R2 R5
+DIRTO  MOV  R3,R1
+       ABS  R1
+       MOV  R4,R2
+       ABS  R2
+       MOV  R1,R5
+       A    R2,R5
+       CI   R5,7
+       JHE  DT1
+       LI   R0,8
+       RT
+DT1    CLR  R0
+       MOV  R1,R5
+       SLA  R5,1
+       C    R5,R2                 2|dx| < |dy|: up or down
+       JL   DT3
+       MOV  R3,R3
+       JLT  DT2
+       ORI  R0,2                  right
+       JMP  DT3
+DT2    ORI  R0,1                  left
+DT3    MOV  R2,R5
+       SLA  R5,1
+       C    R5,R1
+       JL   DT5
+       MOV  R4,R4
+       JLT  DT4
+       ORI  R0,4
+       JMP  DT5
+DT4    ORI  R0,8
+DT5    MOV  R0,R1
+       MOVB @STDIR(R1),R0
+       SRL  R0,8
+       RT
+* R3 = dx, R4 = dy (dots), R5 = speed (1/64 dot) -> R3 R4 = velocity; uses R0-R2 R6 R7
+AIM    MOV  R3,R1
+       ABS  R1
+       MOV  R4,R2
+       ABS  R2
+       C    R1,R2
+       JHE  AI1
+       MOV  R1,R0
+       MOV  R2,R1
+       MOV  R0,R2
+AI1    MOV  R2,R0                 distance = longer + 3/8 shorter
+       SLA  R0,1
+       A    R2,R0
+       SRL  R0,3
+       A    R0,R1
+       JNE  AI2
+       INC  R1
+AI2    MOV  R3,R6
+       ABS  R6
+       MPY  R5,R6
+       DIV  R1,R6
+       MOV  R3,R3
+       JGT  $+6
+       JEQ  $+4
+       NEG  R6
+       MOV  R6,R3
+       MOV  R4,R6
+       ABS  R6
+       MPY  R5,R6
+       DIV  R1,R6
+       MOV  R4,R4
+       JGT  $+6
+       JEQ  $+4
+       NEG  R6
+       MOV  R6,R4
+       RT
+* direction tables
+SGX    DATA 0,1,1,1,0,-1,-1,-1
+SGY    DATA -1,-1,0,1,1,1,0,-1

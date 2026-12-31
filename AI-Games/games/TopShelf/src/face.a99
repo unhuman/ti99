@@ -1,0 +1,210 @@
+* face.a99 -- the close-up of a faceoff: a box of 12 x 7 cells in the middle of the screen, drawn over the rink (tools/faceoff.py)
+* once a picture, before the sprites: load, open, and forget it when the faceoff is over
+FBTICK .enter
+       MOV  @FBST,R0
+       JEQ  FB9
+       MOV  @STATE,R1
+       CI   R1,1
+       JEQ  FB1
+       CLR  @FBST                 over: the lines of the rink come back by themselves (FBNAM marked them)
+       CLR  @FBK
+       JMP  FB9
+FB1    INC  @FBST
+       CI   R0,1                  the stick of the last carrier may still show: wait a picture
+       JEQ  FB9
+       LI   R1,>600E
+       MOV  R1,*R1
+       CI   R0,2
+       JNE  FB2
+       SETO @SHLAST               its two pictures are borrowed for hand and puck
+       CLR  @FBOP
+       LI   R0,>3800+1856
+       LI   R1,DFPUCK
+       LI   R2,32
+       BL   @VCOPY
+       LI   R1,DFHAND
+       BL   @FBHAND
+       JMP  FB9
+FB2    AI   R0,-3                 8 tiles a picture
+       CI   R0,FBPICS
+       JL   FBLOAD
+       LI   R1,FBPICS+3           (stays here)
+       MOV  R1,@FBST
+       MOV  @FBK,R1
+       CI   R1,4
+       JEQ  FB3
+       INC  @FBK
+FB3    MOV  @TIMER,R1             the drop: the hand opens
+       JGT  FB9
+       MOV  @FBOP,R1
+       JNE  FB9
+       SETO @FBOP
+       LI   R1,DFOPEN
+       BL   @FBHAND
+FB9    .leave
+FBHAND LI   R0,>3800+2016
+       LI   R2,32
+       B    @VCOPY
+FBLOAD LI   R1,144                R0 = which eight
+       MPY  R0,R1
+       MOV  R2,R4
+       AI   R4,DFTILE
+       LI   R5,8
+FL1    CLR  R6
+       MOVB *R4+,R6               number, 0 = no more
+       JEQ  FB9
+       SRL  R6,5
+       INC  R4
+       MOV  R6,R0
+       AI   R0,>0800
+       BL   @VWA
+       MOV  R4,R1
+       LI   R2,1
+       BL   @FCOPY
+       MOV  R1,R4
+       MOV  R6,R0
+       AI   R0,>2800
+       BL   @VWA
+       LI   R6,8
+FL2    CLR  R0
+       MOVB *R4+,R0
+       MOV  R0,R1
+       ANDI R1,>F000
+       CI   R1,>2000              2 and 3 stand for the shirts
+       JNE  FL3
+       MOV  @TMA+COL_,R1
+       JMP  FL4
+FL3    CI   R1,>3000
+       JNE  FL5
+       MOV  @TMB+COL_,R1
+FL4    SLA  R1,12
+       ANDI R0,>0F00
+       SOC  R1,R0
+FL5    MOVB R0,*R15
+       DEC  R6
+       JNE  FL2
+       BL   @POLL
+       DEC  R5
+       JNE  FL1
+       JMP  FB9
+* the box into the name table being made: lines 11 - n to 11 + n
+FBNAM  .enter
+       MOV  @FBK,R3
+       JEQ  FN9
+       LI   R1,>600E
+       MOV  R1,*R1
+       DEC  R3
+       LI   R4,3
+       S    R3,R4                 first line of the box, 0-6
+       SLA  R3,1
+       INC  R3                    how many
+       MOV  R4,R0
+       LI   R1,12
+       MPY  R0,R1
+       MOV  R2,R5
+       AI   R5,DFNAME
+       LI   R7,ROWS+7
+       MOV  @BACKB,R6
+       JEQ  $+6
+       AI   R7,32
+       A    R4,R7
+       SLA  R4,5
+       A    R4,R6
+       AI   R6,>1800+266          line 8, column 10
+       SETO R8
+FN1    MOV  R6,R0
+       BL   @VWA
+       LI   R2,12
+FN2    MOVB *R5+,*R15
+       DEC  R2
+       JNE  FN2
+       MOVB R8,*R7+               this line has to be sent again
+       AI   R6,32
+       DEC  R3
+       JNE  FN1
+FN9    .leave
+* nobody stands in front of the box; hand and puck
+FBSPR  .enter
+       MOV  @FBK,R0
+       JEQ  FS9
+       LI   R1,VIS                bodies, and details in step with them
+       LI   R2,DETS
+       MOV  R1,R3
+       MOV  R2,R4
+       MOV  R1,R5
+       A    @VISN,R5
+FS1    C    R1,R5
+       JEQ  FS2
+       BL   @FBIN
+       JEQ  FS15
+       MOV  *R1,*R3+
+       MOV  @2(R1),*R3+
+       MOV  *R2,*R4+
+       MOV  @2(R2),*R4+
+FS15   AI   R1,4
+       AI   R2,4
+       JMP  FS1
+FS2    AI   R3,-VIS
+       MOV  R3,@VISN
+       C    @ROT,R3
+       JL   $+6
+       CLR  @ROT
+       LI   R1,RNGS
+       MOV  R1,R3
+       MOV  @RNGE,R5
+FS3    C    R1,R5
+       JEQ  FS4
+       BL   @FBIN
+       JEQ  FS35
+       MOV  *R1,*R3+
+       MOV  @2(R1),*R3+
+FS35   AI   R1,4
+       JMP  FS3
+FS4    MOV  R3,@RNGE
+       LI   R7,HEAD               the puck on the rink is under the box
+       MOV  @FBK,R0
+       CI   R0,4
+       JNE  FS8
+       LI   R1,>5578              hand: line 86, x 120
+       MOV  R1,*R7+
+       LI   R0,>FC09
+       MOV  R0,*R7+
+       CLR  R0                    the puck falls
+       MOV  @TIMER,R2
+       JGT  FS5
+       NEG  R2
+       CI   R2,11
+       JLE  $+6
+       LI   R2,11
+       MOV  @SPD,R3               slowly, faster, fast
+       SLA  R3,2
+       A    R3,R2
+       SLA  R3,1
+       A    R3,R2
+       MOVB @FBFALL(R2),R0
+FS5    A    R0,R1
+       MOV  R1,*R7+
+       LI   R0,>E801
+       MOV  R0,*R7+
+FS8    MOV  R7,@HEADE
+FS9    .leave
+* sprite at R1 behind the box -> EQ; uses R0
+FBIN   CLR  R0
+       MOVB *R1,R0
+       CI   R0,>3000
+       JL   FI1
+       CI   R0,>7800
+       JH   FI1
+       MOVB @1(R1),R0
+       ANDI R0,>FF00
+       CI   R0,>4100
+       JL   FI1
+       CI   R0,>AF00
+       JH   FI1
+       C    R0,R0
+       RT
+FI1    CI   R0,>0101              (never this: not equal)
+       RT
+FBFALL BYTE 0,1,2,3,4,6,7,9,11,13,15,16
+       BYTE 0,1,3,5,8,11,14,16,16,16,16,16
+       BYTE 0,2,5,9,13,16,16,16,16,16,16,16

@@ -1,0 +1,632 @@
+* pict.a99 -- camera, sprites, scoreboard, flip
+CAMNOW .enter                     camera at once
+       BL   @CAMWNT
+       MOV  R1,@CAM
+       .leave
+CAMWNT MOV  @PIPY,R1              where it wants to be
+       AI   R1,-92
+       MOV  @OWNER,R2             look ahead of the carrier
+       JEQ  CW1
+       MOV  @VY_(R2),R3
+       SRA  R3,2
+       JMP  CW2
+CW1    MOV  @PVY,R3
+       SRA  R3,4
+CW2    CI   R3,40
+       JLT  $+6
+       LI   R3,40
+       CI   R3,-40
+       JGT  $+6
+       LI   R3,-40
+       A    R3,R1
+       JGT  $+4
+       CLR  R1
+       CI   R1,296
+       JLT  $+6
+       LI   R1,296
+       ANDI R1,>FFFE
+       RT
+CAMERA .enter
+       BL   @CAMWNT
+       S    @CAM,R1
+       MOV  R1,R2
+       SRA  R1,3
+       MOV  R1,R0
+       JNE  CM1
+       MOV  R2,R2                 less than 8 to go: 2 at a time from 6 on
+       JLT  CM1
+       CI   R2,6
+       JLT  CM9
+       LI   R1,2
+CM1    CI   R1,10
+       JLT  $+6
+       LI   R1,10
+       CI   R1,-10
+       JGT  $+6
+       LI   R1,-10
+       CI   R2,-6                 (-1 ... -5 rounds to -1: stay)
+       JLT  CM2
+       MOV  R2,R2
+       JLT  CM9
+CM2    ANDI R1,>FFFE
+       A    R1,@CAM
+CM9    .leave
+* the whole picture
+PICT   .enter
+       MOV  @PAUSED,R0
+       JNE  PI1
+       BL   @CAMERA
+PI1    MOV  @FBST,R0              faceoff: the close-up
+       JEQ  $+6
+       BL   @FBTICK
+       BL   @SPRITS
+       MOV  @FBST,R0
+       JEQ  $+6
+       BL   @FBSPR
+       BL   @SHOWN                now the other table is free
+       MOV  @SHNEW,R0
+       JEQ  PI2
+       CLR  @SHNEW
+       LI   R0,>600C
+       MOV  R0,*R0
+       MOV  @SHSLOT,R0
+       SRL  R0,5
+       AI   R0,>3800
+       MOV  @SHKEY,R1
+       SLA  R1,2
+       AI   R1,DSTK
+       LI   R2,32
+       BL   @VCOPY
+PI2    EQU  $
+* name table: the lines that are not in this table already, straight from the cartridge
+       LI   R0,>6008
+       MOV  R0,*R0
+       MOV  @CAM,R1
+       MOV  R1,R2
+       ANDI R2,6                  shift 0 2 4 6 -> table of 1920 bytes each
+       MOV  @PHASET(R2),R3
+       SRL  R1,3
+       MOV  @PHASEI(R2),R5
+       A    R1,R5                 numbers of the rows
+       SLA  R1,5
+       A    R3,R1
+       LI   R4,ROWS
+       MOV  @BACKB,R3
+       JEQ  $+6
+       LI   R4,ROWS+32
+       AI   R3,>1820
+       MOV  R4,R7
+       MOVB @23(R5),@23(R4)       a line that is always the same ends the last stretch
+       MOV  R1,R8
+       AI   R8,-32                (R4 is one on when they are used)
+       AI   R3,-32
+* one pair for each of the 23 lines, 4 bytes long: PNU + 4 x line is an entry
+PNU    EQU  $
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       CB   *R5+,*R4+
+       JNE  PN12
+       JMP  PN19
+PN12   MOV  R4,R1                 the first line of a stretch that differs
+       S    R7,R1
+       SLA  R1,5
+       MOV  R1,R0
+       A    R8,R1
+       A    R3,R0
+       BL   @VWA
+       DEC  R4
+       DEC  R5
+       MOV  R4,R2
+PN13   MOVB *R5+,*R4+             how long is it?
+       CB   *R5,*R4
+       JNE  PN13
+       S    R4,R2                 all of it with one address
+       NEG  R2
+       SLA  R2,1
+       BL   @RCOPY
+       MOV  R4,R2
+       S    R7,R2
+       CI   R2,23
+       JEQ  PN19
+       INC  R4                    the next line is known to be the same
+       INC  R5
+       INC  R2
+       SLA  R2,2
+       B    @PNU(R2)
+PN19   MOV  @FBST,R0
+       JEQ  $+6
+       BL   @FBNAM
+       BL   @POLL
+* sprite table
+       MOV  @BACKB,R0
+       AI   R0,>1B00
+       BL   @VWA
+       LI   R1,HEAD
+       MOV  @HEADE,R2
+       BL   @SEND
+       LI   R1,VIS
+       BL   @SFWD
+       LI   R1,RNGS
+       MOV  @RNGE,R2
+       BL   @SEND
+       LI   R1,DETS
+       BL   @SFWD
+       LI   R0,>D000
+       MOVB R0,*R15
+       BL   @POLL
+       BL   @SECOND
+       BL   @BOARD
+* names and sprites change over together, in POLL
+       MOV  @BACKB,R1
+       SRL  R1,10
+       MOV  R1,R0
+       AI   R0,>8206
+       MOV  R0,@FLPN
+       SLA  R1,3
+       AI   R1,>8536
+       MOV  R1,@FLPS
+       LI   R0,>8701
+       MOV  @FLASHB,R1
+       JEQ  $+6
+       LI   R0,>8708
+       MOV  R0,@FLPB
+       SETO @READY
+       LI   R0,>0400
+       XOR  @BACKB,R0
+       MOV  R0,@BACKB
+       INC  @NPIC
+       BL   @POLL
+       BL   @SNDTIC
+       BL   @POLL
+       .leave
+PHASET DATA RNAMES,RNAMES+1920,RNAMES+3840,RNAMES+5760
+PHASEI DATA ROWIDS,ROWIDS+60,ROWIDS+120,ROWIDS+180
+* ------------------------------------------------ the second sprite table, for every other video frame:
+* all but the puck the other way round, so what comes last (4 sprites a line) in one frame comes first in the next:
+* where a man's body gives way his black parts show, and the other way about
+SECOND .enter
+       CLR  @FLP2
+       MOV  @FRAMES,R0            late already: do without
+       CI   R0,2
+       JHE  SBK9
+       MOV  @FLASTN,R0            the last picture was late: catch up
+       CI   R0,3
+       JHE  SBK9
+       MOV  @BACKB,R0
+       SRL  R0,7
+       AI   R0,>8537
+       MOV  R0,@FLP2
+       MOV  @BACKB,R0
+       AI   R0,>1B80
+       BL   @VWA
+       LI   R1,HEAD
+       MOV  @HEADE,R2
+       BL   @SEND
+       LI   R3,DETS
+       BL   @SBACK
+       LI   R1,RNGS
+       MOV  @RNGE,R2
+       BL   @SEND
+       LI   R3,VIS
+       BL   @SBACK
+       LI   R0,>D000
+       MOVB R0,*R15
+SBK9   .leave
+* bytes from R1 to R2 to the VDP, whole sprites; uses R0-R2
+SEND   S    R1,R2
+       JEQ  SEND9
+       MOV  R2,R0
+       NEG  R0                    into the middle of the first 16
+       ANDI R0,12
+       SLA  R0,1
+       AI   R0,RCOPY
+       AI   R2,15
+       SRL  R2,4
+       B    *R0
+SEND9  RT
+* the list at R1, starting at ROT; uses R0-R3
+SFWD   .enter
+       MOV  R1,R3
+       MOV  R1,R2
+       A    @VISN,R2
+       A    @ROT,R1
+       BL   @SEND
+       MOV  R3,R1
+       MOV  R3,R2
+       A    @ROT,R2
+       BL   @SEND
+       .leave
+* the list at R3 in exactly the other order; uses R0-R3
+SBACK  .enter
+       MOV  R3,R1
+       A    @ROT,R1
+       MOV  R3,R2
+       BL   @SBK1
+       MOV  R3,R1
+       A    @VISN,R1
+       MOV  R3,R2
+       A    @ROT,R2
+       BL   @SBK1
+       .leave
+SBK1   C    R1,R2
+       JEQ  SBK3
+       AI   R1,-4
+       AI   R2,-4
+       LI   R0,8
+SBK2   MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       MOVB *R1+,*R15
+       S    R0,R1
+       C    R1,R2
+       JNE  SBK2
+SBK3   RT
+* ------------------------------------------------ sprites
+SPRITS .enter
+       CLR  @SHVIS
+       LI   R9,PL
+       LI   R8,VIS
+       LI   R7,DETS
+       CLR  R6                    team that cheers
+       MOV  @STATE,R0
+       CI   R0,2
+       JNE  SR1
+       MOV  @TIMER,R0
+       CI   R0,20
+       JLT  SR1
+       MOV  @WINNER,R6
+SR1    MOV  @DN_(R9),R2
+       CI   R2,GONE
+       JHE  SR9
+       MOV  @IY_(R9),R2
+       S    @CAM,R2
+       AI   R2,-9                 feet at line 13 of the picture; the ice starts at screen line 8
+       CI   R2,187                on the screen: 3 to 189
+       JHE  SR9
+       AI   R2,3
+       MOV  @IX_(R9),R1
+       AI   R1,-8
+       SWPB R2
+       A    R1,R2
+       MOV  R2,*R8+               y x
+       MOV  R2,*R7+
+* which picture
+       MOV  @TM_(R9),R4
+       MOV  @RO_(R9),R0
+       CI   R0,10
+       JNE  SR3
+       LI   R3,SPGU
+       MOV  *R4,R0                attacks up: his goal is the bottom one, he looks up
+       JEQ  $+6
+       LI   R3,SPGD
+       LI   R5,GPOSE
+       CI   R4,TMA
+       JEQ  $+6
+       LI   R5,GPOSE+4
+       A    *R5,R3
+       JMP  SR8
+SR3    LI   R3,SPFALL
+       MOV  @DN_(R9),R0
+       JNE  SR8
+       C    R4,R6                 the scorers cheer
+       JNE  SR4
+       LI   R3,SPCEL
+       JMP  SR8
+SR4    MOV  @DIR_(R9),R3
+       MOV  @PO_(R9),R0
+       JEQ  SR5
+       MOVB @WINDD(R3),R3
+       SRL  R3,8
+       AI   R3,SPWIND
+       JMP  SR8
+SR5    SLA  R3,4
+       MOV  @AN_(R9),R0
+       ANDI R0,>0200
+       SRL  R0,6
+       A    R0,R3
+       C    R9,@OWNER             the carrier, stick on the other side?
+       JNE  SR8
+       MOV  @SHSIDE,R0
+       JEQ  SR8
+       MOV  R7,@SHVIS
+       MOV  R3,@SHKEY
+       C    R3,@SHLAST
+       JEQ  SR8
+       MOV  R3,@SHLAST
+       SETO @SHNEW
+       LI   R0,SHSLX              the picture on the screen may still use the first
+       XOR  @SHSLOT,R0
+       MOV  R0,@SHSLOT
+SR8    SWPB R3
+       A    @COL_(R4),R3
+       MOV  R3,*R8+               picture colour
+       A    @DCO_(R4),R3
+       MOV  R3,*R7+
+SR9    AI   R9,PSZ
+       CI   R9,PL+240             half of them: 7000 cycles at most
+       JNE  $+6
+       BL   @POLL
+       CI   R9,PLEND
+       JL   SR1
+       BL   @POLL
+       MOV  @SHVIS,R1             the carrier's stick is on its other side
+       JEQ  $+6
+       MOVB @SHSLOT,*R1
+* order: puck, bodies, rings, details
+       LI   R7,HEAD
+       MOV  @STATE,R0
+       CI   R0,2
+       JNE  SR10
+       BL   @BIGMSG
+SR10   MOV  @PIPY,R2
+       S    @CAM,R2
+       AI   R2,-2
+       CI   R2,0
+       JLT  SR11
+       CI   R2,190
+       JGT  SR11
+       MOV  @STATE,R0
+       CI   R0,1
+       JNE  SR10A
+       MOV  @TIMER,R0             before the drop there is no puck
+       JGT  SR11
+SR10A  SWPB R2
+       MOVB R2,*R7+
+       MOV  @PIPX,R1
+       AI   R1,-8
+       SWPB R1
+       MOVB R1,*R7+
+       LI   R1,SPPUCK*256+1
+       MOVB R1,*R7+
+       SWPB R1
+       MOVB R1,*R7+
+SR11   MOV  R7,@HEADE
+       LI   R7,RNGS
+       AI   R8,-VIS               bytes in the list
+       MOV  R8,@VISN
+       JNE  SR11A
+       CLR  @ROT
+       JMP  SR20
+SR11A  MOV  @ROT,R3               start three later every picture
+       AI   R3,12
+SR12   C    R3,R8
+       JL   SR13
+       S    R8,R3
+       JMP  SR12
+SR13   MOV  R3,@ROT
+* rings under the controlled ones
+       LI   R4,TMA
+       LI   R1,SPRING*256+13
+       BL   @RING
+       LI   R4,TMB
+       LI   R1,SPRING*256+2
+       BL   @RING
+SR20   MOV  R7,@RNGE
+       .leave
+WINDD  BYTE 0,8,8,8,16,24,24,24
+* R4 = team, R1 = picture and colour
+RING   MOV  @JOY_(R4),R0
+       JEQ  RI9
+       MOV  @CT_(R4),R5
+       MOV  @IY_(R5),R0
+       S    @CAM,R0
+       AI   R0,-3
+       CI   R0,2                  off the screen: it waits at the edge
+       JGT  $+6
+       LI   R0,2
+       CI   R0,174
+       JLT  $+6
+       LI   R0,174
+       SWPB R0
+       MOVB R0,*R7+
+       MOV  @IX_(R5),R0
+       AI   R0,-8
+       SWPB R0
+       MOVB R0,*R7+
+       MOVB R1,*R7+
+       SWPB R1
+       MOVB R1,*R7+
+RI9    RT
+* GOAL! across the ice; R7 = place in the table
+BIGMSG LI   R1,>6000+90           line 96, x 90
+       LI   R2,SPGOAL*256+8
+       MOV  @TIMER,R0
+       ANDI R0,8
+       JEQ  $+6
+       LI   R2,SPGOAL*256+6
+       LI   R3,4                  no more than 4 on a line
+BM1    MOV  R1,*R7+
+       MOV  R2,*R7+
+       AI   R1,20
+       AI   R2,>0400
+       DEC  R3
+       JNE  BM1
+       RT
+* ------------------------------------------------ scoreboard: "BOS  2   1ST  4:32   TOR  1"
+BOARD  .enter
+       MOV  @PAUSED,R0
+       JEQ  BD0
+       LI   R1,MPAUSE
+       LI   R0,1
+       JMP  BD1
+BD0    MOV  @MSGT,R0
+       JEQ  BD3
+       DEC  @MSGT
+       LI   R1,HUDM
+       LI   R0,2
+BD1    C    R0,@HUDSIG            the same text as before?
+       JEQ  BD10
+       MOV  R0,@HUDSIG
+       SETO @HUDDIR
+       LI   R2,HUDN
+       LI   R3,14
+BD2    MOV  *R1+,*R2+
+       DEC  R3
+       JNE  BD2
+       JMP  BD10
+BD3    MOV  @CLKS,R0              (a score changes only behind a message)
+       AI   R0,16
+       C    R0,@HUDSIG
+       JEQ  BD10
+       MOV  R0,@HUDSIG
+       SETO @HUDDIR
+       LI   R2,HUDN
+       LI   R0,>2020
+       LI   R3,14
+BD4    MOV  R0,*R2+
+       DEC  R3
+       JNE  BD4
+       LI   R2,HUDN+1
+       LI   R4,TMA
+       BL   @ABBR
+       INC  R2
+       MOV  @TMA+SC_,R1
+       BL   @PUT2
+       LI   R2,HUDN+20
+       LI   R4,TMB
+       BL   @ABBR
+       INC  R2
+       MOV  @TMB+SC_,R1
+       BL   @PUT2
+       MOV  @PERIOD,R1
+       SLA  R1,2
+       AI   R1,PERS-4
+       LI   R2,HUDN+9
+       MOVB *R1+,*R2+
+       MOVB *R1+,*R2+
+       MOVB *R1+,*R2+
+       LI   R4,TMA                somebody is off: 5-4 instead of the period
+       BL   @STRONG
+       MOV  R0,R3
+       LI   R4,TMB
+       BL   @STRONG
+       MOV  R0,R4
+       A    R3,R4
+       CI   R4,>6A00
+       JEQ  BD5
+       MOVB R3,@HUDN+9
+       MOVB @DASH,@HUDN+10
+       MOVB R0,@HUDN+11
+BD5    LI   R2,HUDN+13
+       BL   @PUTCLK
+* show what changed, up to 6 cells a picture
+BD10   MOV  @HUDDIR,R0
+       JEQ  BD21
+       MOV  @HUDP,R3
+       LI   R4,28
+       LI   R5,6
+BD11   INC  R3
+       CI   R3,28
+       JL   $+4
+       CLR  R3
+       CB   @HUDN(R3),@HUDO(R3)
+       JEQ  BD19
+       MOVB @HUDN(R3),R1
+       MOVB R1,@HUDO(R3)
+       SRL  R1,8
+       AI   R1,-32
+       SLA  R1,3
+       AI   R1,DFONT
+       LI   R0,>600C
+       MOV  R0,*R0
+       MOV  R3,R0
+       SLA  R0,3
+       LI   R2,8
+       BL   @VCOPY
+       DEC  R5
+       JEQ  BD20
+BD19   DEC  R4
+       JNE  BD11
+       CLR  @HUDDIR               every cell is right
+BD20   MOV  R3,@HUDP
+BD21   NOP
+       .leave
+PERS   TEXT '1ST 2ND 3RD OT  '
+MPAUSE TEXT '           PAUSED           '
+* R4 = team, R2 -> 3 letters
+ABBR   MOV  @ID_(R4),R1
+       SLA  R1,5
+       AI   R1,TEAMS
+       MOVB *R1,*R2+
+       MOVB @1(R1),*R2+
+       MOVB @14(R1),*R2+
+       RT
+* R1 = number 0-99, two places at R2
+PUT2   CLR  R0
+P21    CI   R1,10
+       JL   P22
+       AI   R1,-10
+       INC  R0
+       JMP  P21
+P22    MOV  R0,R0
+       JNE  P23
+       LI   R0,-16                a blank
+P23    AI   R0,48
+       SWPB R0
+       MOVB R0,*R2+
+       AI   R1,48
+       SWPB R1
+       MOVB R1,*R2+
+       RT
+* clock at R2, m:ss
+PUTCLK MOV  @CLKS,R1
+PUTTIM CLR  R0
+       LI   R3,60
+       DIV  R3,R0                 R0 minutes, R1 seconds
+       AI   R0,48
+       SWPB R0
+       MOVB R0,*R2+
+       LI   R0,>3A00
+       MOVB R0,*R2+
+       CLR  R0
+       LI   R3,10
+       DIV  R3,R0
+       AI   R0,48
+       SWPB R0
+       MOVB R0,*R2+
+       AI   R1,48
+       SWPB R1
+       MOVB R1,*R2+
+       RT

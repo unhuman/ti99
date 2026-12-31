@@ -1,0 +1,936 @@
+* puck.a99 -- the puck, passes, shots, goalies
+PUCK   .enter
+       MOV  @OWNER,R9
+       JEQ  PU10
+* carried: on the blade
+       MOV  @DIR_(R9),R1
+       SLA  R1,1
+       BL   @DEKE
+       A    @IX_(R9),R2
+       A    @IY_(R9),R3
+       CI   R2,12
+       JGT  $+6
+       LI   R2,12
+       CI   R2,243
+       JLT  $+6
+       LI   R2,243
+       CI   R3,20
+       JGT  $+6
+       LI   R3,20
+       CI   R3,459
+       JLT  $+6
+       LI   R3,459
+       CI   R2,108                not through the net or over the line on the blade
+       JL   PU3
+       CI   R2,148
+       JH   PU3
+       MOV  @IY_(R9),R4
+       CI   R4,240
+       JHE  PU2
+       CI   R4,64
+       JL   PU3
+       CI   R3,68
+       JHE  PU3
+       LI   R3,68
+       JMP  PU3
+PU2    CI   R4,416
+       JH   PU3
+       CI   R3,412
+       JLE  PU3
+       LI   R3,412
+PU3    MOV  R2,@PIPX
+       MOV  R3,@PIPY
+       SLA  R2,6
+       SLA  R3,6
+       MOV  R2,@PX
+       MOV  R3,@PY
+       MOV  @VX_(R9),@PVX
+       MOV  @VY_(R9),@PVY
+       .leave
+* loose: two half steps
+PU10   BL   @PSTEP
+       MOV  @STATE,R0
+       JNE  PU19
+       MOV  @OWNER,R0
+       JNE  PU19
+       BL   @PSTEP
+       MOV  @STATE,R0
+       JNE  PU19
+       MOV  @OWNER,R0
+       JNE  PU19
+       MOV  @NPIC,R0              friction: 1/64, not every update
+       MOV  @PFRIC,R1
+       INV  R1
+       SZC  R1,R0
+       JEQ  PU15
+       MOV  @PVX,R1
+       MOV  R1,R0
+       SRA  R0,6
+       S    R0,@PVX
+       MOV  @PVY,R1
+       MOV  R1,R0
+       SRA  R0,6
+       S    R0,@PVY
+PU15   BL   @PICKUP
+PU19   .leave
+OFX    DATA 5,9,9,8,-6,-8,-9,-9
+OFY    DATA -11,-9,1,3,4,3,1,-9
+OFX2   DATA 1,10,9,9,-3,-9,-9,-10
+OFY2   DATA -12,-5,-3,-1,5,-1,-3,-5
+* the carrier R9 moves the puck from side to side: R1 = his way x 2 -> R2 R3 = place on the blade; uses R0 R4 R5
+DEKE   MOV  @SHPH,R0
+       INC  R0
+       CI   R0,12
+       JL   $+4
+       CLR  R0
+       MOV  R0,@SHPH
+       MOV  @DIR_(R9),R1
+       SLA  R1,1
+       MOV  @PO_(R9),R4           not while he winds up, and goalies do not
+       JNE  DK1
+       MOV  @RO_(R9),R4
+       CI   R4,10
+       JNE  DK2
+DK1    CLR  R0
+DK2    MOV  R0,R3
+       MOVB @DEKEW(R3),R0
+       SRL  R0,8                  0-4 quarters of the way over
+       CLR  @SHSIDE
+       CI   R0,2
+       JL   DK3
+       SETO @SHSIDE
+DK3    MOV  @OFX2(R1),R4
+       S    @OFX(R1),R4
+       MPY  R0,R4                 (the low word is right for negative ones too)
+       SRA  R5,2
+       MOV  @OFX(R1),R2
+       A    R5,R2
+       MOV  @OFY2(R1),R4
+       S    @OFY(R1),R4
+       MPY  R0,R4
+       SRA  R5,2
+       MOV  @OFY(R1),R3
+       A    R5,R3
+       RT
+DEKEW  BYTE 0,0,0,1,3,4,4,4,4,3,1,0
+*
+PSTEP  .enter
+       MOV  @PIPX,@OLDX
+       MOV  @PIPY,@OLDY
+       MOV  @PVX,R0
+       SRA  R0,1
+       A    @PX,R0
+       MOV  @PVY,R1
+       SRA  R1,1
+       A    @PY,R1
+* boards
+       CI   R0,11*64
+       JGT  PS1
+       LI   R0,11*64
+       LI   R2,PVX
+       BL   @BOUNCE
+PS1    CI   R0,244*64
+       JLT  PS2
+       LI   R0,244*64
+       LI   R2,PVX
+       BL   @BOUNCE
+PS2    CI   R1,19*64
+       JGT  PS3
+       LI   R1,19*64
+       LI   R2,PVY
+       BL   @BOUNCE
+PS3    CI   R1,460*64
+       JLT  PS4
+       LI   R1,460*64
+       LI   R2,PVY
+       BL   @BOUNCE
+* corners: a 45 degree face, 12 dots; in from the wall when it is behind it
+PS4    MOV  R0,R2                 R2 = dots from the side wall x 64, R3 from the end wall
+       CLR  R5
+       CI   R2,128*64
+       JL   PS5
+       LI   R2,255*64
+       S    R0,R2
+       INC  R5
+PS5    AI   R2,-11*64
+       MOV  R1,R3
+       CI   R3,240*64
+       JL   PS6
+       LI   R3,479*64
+       S    R1,R3
+       INCT R5
+PS6    AI   R3,-19*64
+       MOV  R2,R4
+       A    R3,R4
+       LI   R6,12*64
+       S    R4,R6
+       JLT  PS10
+       JEQ  PS10
+       SRL  R6,1                  push out along the diagonal
+       MOV  R5,R4
+       ANDI R4,1
+       JEQ  $+4
+       NEG  R6
+       A    R6,R0
+       ABS  R6
+       MOV  R5,R4
+       ANDI R4,2
+       JEQ  $+4
+       NEG  R6
+       A    R6,R1
+       MOV  @PVX,R2               only when it runs into the corner
+       MOV  @PVY,R3
+       MOV  R5,R4
+       ANDI R4,1
+       JEQ  $+4
+       NEG  R2
+       MOV  R5,R4
+       ANDI R4,2
+       JEQ  $+4
+       NEG  R3
+       A    R3,R2
+       JGT  PS10
+       MOV  @PVX,R2               top left and bottom right: x and y change places, negated
+       MOV  @PVY,R3
+       CI   R5,0
+       JEQ  PS7
+       CI   R5,3
+       JNE  PS8
+PS7    NEG  R2
+       NEG  R3
+PS8    MOV  R3,@PVX
+       MOV  R2,@PVY
+* nets
+PS10   MOV  R0,@PX
+       MOV  R1,@PY
+       SRL  R0,6
+       SRL  R1,6
+       MOV  R0,@PIPX
+       MOV  R1,@PIPY
+       CI   R1,240
+       JHE  PS30
+* top net: line 64, box 50-64
+       CI   R1,64
+       JH   PS50
+       MOV  @OLDY,R2
+       CI   R2,64
+       JLE  PS20
+       BL   @MOUTH                crossed the goal line from the front
+       CI   R3,1
+       JEQ  PSG0
+       JH   PSPOST
+       JMP  PS50
+PSG0   LI   R4,0
+       B    @GOAL
+PSPOST MOV  @OLDX,R2
+       SLA  R2,6
+       MOV  R2,@PX
+       MOV  @OLDX,@PIPX
+       MOV  @OLDY,R2
+       SLA  R2,6
+       MOV  R2,@PY
+       MOV  @OLDY,@PIPY
+       NEG  @PVY
+       MOV  @PVY,R2
+       SRA  R2,1
+       MOV  R2,@PVY
+       BL   @RANDOM
+       SRA  R0,8
+       A    R0,@PVX
+       CLR  @SHOTT
+       LI   R0,30
+       MOV  R0,@EXCITE
+       LI   R0,SNPOST
+       BL   @PLAYS
+       B    @PSX
+PS20   CI   R1,49
+       JL   PS50
+       JMP  PS40
+* bottom net: line 415, box 415-429
+PS30   CI   R1,415
+       JL   PS50
+       MOV  @OLDY,R2
+       CI   R2,415
+       JHE  PS35
+       BL   @MOUTH
+       CI   R3,1
+       JEQ  PSG1
+       JH   PSPOST
+       JMP  PS50
+PSG1   LI   R4,2
+       B    @GOAL
+PS35   CI   R1,430
+       JH   PS50
+* into the side or the back of a net
+PS40   CI   R0,108
+       JL   PS50
+       CI   R0,147
+       JH   PS50
+       MOV  @OLDX,R2
+       CI   R2,108
+       JL   PS41
+       CI   R2,147
+       JH   PS41
+       MOV  @OLDY,R2
+       MOV  R2,@PIPY
+       SLA  R2,6
+       MOV  R2,@PY
+       LI   R2,PVY
+       BL   @BOUNCE
+       JMP  PS50
+PS41   MOV  R2,@PIPX
+       SLA  R2,6
+       MOV  R2,@PX
+       LI   R2,PVX
+       BL   @BOUNCE
+PS50   BL   @SAVES
+PSX    .leave
+* R3 = 1 between the posts, 2 on one, 0 wide
+MOUTH  CLR  R3
+       CI   R0,109
+       JL   MO9
+       CI   R0,146
+       JH   MO9
+       LI   R3,2
+       CI   R0,112
+       JL   MO9
+       CI   R0,143
+       JH   MO9
+       DEC  R3
+MO9    RT
+* R2 -> a velocity: turn it round, 3/4; keeps R0 R1
+BOUNCE MOV  *R2,R3
+       NEG  R3
+       MOV  R3,R4
+       SRA  R4,2
+       S    R4,R3
+       MOV  R3,*R2
+       ABS  R4
+       CI   R4,24
+       JL   BN9
+       .enter
+       DECT R10
+       MOV  R0,*R10
+       DECT R10
+       MOV  R1,*R10
+       LI   R0,SNWALL
+       BL   @PLAYS
+       MOV  *R10+,R1
+       MOV  *R10+,R0
+       MOV  *R10+,R11
+BN9    CLR  @SHOTT
+       RT
+* ------------------------------------------------ who gets a loose puck
+PICKUP .enter
+       LI   R8,12
+       LI   R9,PL                 every other picture the other team is asked first
+       MOV  @NPIC,R0
+       SRC  R0,1
+       JNC  PK1
+       LI   R9,PL+240
+PK1    MOV  @IX_(R9),R1
+       S    @PIPX,R1
+       ABS  R1
+       CI   R1,10
+       JHE  PK9
+       MOV  @IY_(R9),R2
+       S    @PIPY,R2
+       ABS  R2
+       CI   R2,10
+       JHE  PK9
+       MOV  @RO_(R9),R0
+       CI   R0,10
+       JEQ  PK9
+       MOV  @CO_(R9),R0
+       JNE  PK9
+       MOV  @DN_(R9),R0
+       JNE  PK9
+       MOV  @TM_(R9),R4
+       C    R9,@RV_(R4)           meant for him
+       JEQ  PK5
+       MOV  @PVX,R1
+       ABS  R1
+       MOV  @PVY,R2
+       ABS  R2
+       A    R2,R1
+       C    R1,@PFAST
+       JL   PK5
+* too fast: it hits him or goes by
+       LI   R0,6
+       MOV  R0,@CO_(R9)
+       BL   @RANDOM
+       CI   R0,>6000
+       JHE  PK9
+       MOV  @PVX,R1
+       SRA  R1,2
+       MOV  R1,@PVX
+       MOV  @PVY,R1
+       SRA  R1,2
+       NEG  R1
+       MOV  R1,@PVY
+       CLR  @SHOTT
+       CLR  @TMA+RV_
+       CLR  @TMB+RV_
+       MOV  R9,@LASTP
+       LI   R0,SNWALL
+       BL   @PLAYS
+       JMP  PKX
+PK5    BL   @GAIN
+       JMP  PKX
+PK9    AI   R9,PSZ
+       CI   R9,PLEND
+       JL   PK10
+       LI   R9,PL
+PK10   DEC  R8
+       JNE  PK1
+PKX    .leave
+* R9 has the puck now
+GAIN   .enter
+       MOV  R9,@OWNER
+       CLR  @SHOTT
+       MOV  @TM_(R9),R4
+       MOV  @RV_(R4),R5
+       CLR  @TMA+RV_
+       CLR  @TMB+RV_
+       C    @LASTP,R9
+       JEQ  GA1
+       MOV  @LASTP,@PREVP
+       MOV  R9,@LASTP
+GA1    MOV  @JOY_(R4),R6
+       JEQ  GA5
+       MOV  R9,@CT_(R4)
+       C    R9,R5                 a pass, and the button is down: one-timer
+       JNE  GA3
+       MOV  @JH_(R6),R0
+       JEQ  GA4
+       LI   R3,34
+       MOV  *R6,R1
+       SETO @JT_(R6)
+       BL   @SHOOT
+       JMP  GA9
+GA3    MOV  @JH_(R6),R0           a button held since before does nothing
+       JEQ  GA4
+       LI   R0,-9999
+       MOV  R0,@JT_(R6)
+GA4    LI   R0,SNGAIN
+       BL   @PLAYS
+       JMP  GA9
+GA5    LI   R0,SNGAIN
+       BL   @PLAYS
+       C    R9,R5                 computer: one-timer when close to the goal
+       JNE  GA9
+       BL   @NORMY
+       CI   R2,150
+       JH   GA9
+       BL   @RANDOM
+       MOV  @LEVEL,R1
+       SLA  R1,1
+       C    R0,@ONET(R1)
+       JH   GA9
+       LI   R3,26
+       LI   R1,8
+       BL   @SHOOT
+GA9    .leave
+* R9 -> R2 = his line counted from the goal he attacks (goal line = 64), R4 = team; uses R0
+NORMY  MOV  @TM_(R9),R4
+       MOV  @IY_(R9),R2
+       MOV  *R4,R0
+       JEQ  NY9
+       NEG  R2
+       AI   R2,479
+NY9    RT
+* ------------------------------------------------ shot: R9, R3 = power 0-36, R1 = stick direction (8 = none)
+SHOOT  .enter
+       CLR  @OWNER
+       MOV  R9,@LASTP
+       LI   R0,12
+       MOV  R0,@CO_(R9)
+       LI   R0,8
+       MOV  R0,@PO_(R9)
+       MOV  @TM_(R9),R4
+       MOV  R4,@SHOTT
+       CLR  @RV_(R4)
+       LI   R7,128
+       SLA  R1,1
+       CI   R1,16
+       JEQ  SO1
+       MOV  @SGX(R1),R2           stick: that corner
+       JEQ  SO1
+       JGT  SO0
+       AI   R7,-12
+       JMP  SO3
+SO0    AI   R7,12
+       JMP  SO3
+SO1    LI   R2,TMB                no choice: away from the goalie
+       CI   R4,TMA
+       JEQ  $+6
+       LI   R2,TMA
+       MOV  @BA_(R2),R2
+       MOV  @IX_+200(R2),R2
+       CI   R2,128
+       JL   SO2
+       AI   R7,-11
+       JMP  SO3
+SO2    AI   R7,11
+SO3    MOV  R3,@T1
+       BL   @RANDOM               aim: worse for a poor shot and from far away
+       MOV  R0,R5
+       ABS  R5
+       SRL  R5,7                  0-255
+       MOV  @TM_(R9),R4
+       LI   R6,9
+       S    @RSH_(R4),R6          4-8
+       MPY  R6,R5
+       MOV  R6,R5
+       SRL  R5,8                  0-7
+       MOV  @JOY_(R4),R6
+       JNE  SO4
+       LI   R6,2                  computer: error x (6 - level) / 4
+       S    @LEVEL,R6
+       AI   R6,4
+       MOV  R7,@T2                the product takes R7
+       MPY  R5,R6
+       MOV  R7,R5
+       SRL  R5,2
+       MOV  @T2,R7
+SO4    MOV  R0,R1
+       ANDI R1,1
+       JEQ  $+4
+       NEG  R5
+       A    R5,R7
+       MOV  R7,R3
+       S    @PIPX,R3
+       LI   R5,64
+       MOV  *R4,R0
+       JEQ  $+6
+       LI   R5,415
+       S    @PIPY,R5
+       MOV  R5,R4
+       MOV  @T1,R5                speed (5.6 dots + power x 5/64 + rating) x pace
+       SLA  R5,2
+       A    @T1,R5
+       AI   R5,360
+       MOV  @TM_(R9),R1
+       MOV  @RSH_(R1),R0
+       SLA  R0,3
+       A    R0,R5
+       MOV  R5,R1
+       BL   @SCALE
+       MOV  R1,R5
+       BL   @AIM
+       MOV  R3,@PVX
+       MOV  R4,@PVY
+* the goalie sees it late
+       MOV  @TM_(R9),R4
+       LI   R2,TMB
+       CI   R4,TMA
+       JEQ  $+6
+       LI   R2,TMA
+       BL   @RANDOM
+       SRL  R0,14                 0-3
+       A    @GR_(R2),R0
+       MPY  @PREAC,R0
+       SRL  R1,4
+       MOV  R1,@REACT
+       LI   R0,28
+       MOV  R0,@EXCITE
+       LI   R0,SNSHOT
+       BL   @PLAYS
+       .leave
+* ------------------------------------------------ pass: R9, R1 = direction (8 = the way he faces)
+PASS   .enter
+       CI   R1,8
+       JNE  $+6
+       MOV  @DIR_(R9),R1
+       SLA  R1,1
+       MOV  @SGX(R1),R6
+       MOV  @SGY(R1),R7
+       MOV  R1,@T2
+       LI   R0,>7000
+       MOV  R0,@BEST
+       CLR  @BESTP
+       MOV  @TM_(R9),R4
+       MOV  @BA_(R4),R8
+       LI   R5,5
+PA1    C    R8,R9
+       JEQ  PA8
+       MOV  @DN_(R8),R0
+       JNE  PA8
+       MOV  R8,R3
+       BL   @OFFMAN
+       JNE  PA8
+       MOV  @RO_(R9),R0           a goalie: only up the ice, never across his goal mouth
+       CI   R0,10
+       JNE  PA15
+       MOV  @IY_(R8),R1
+       S    @PIPY,R1
+       MOV  *R4,R0
+       JNE  $+4
+       NEG  R1
+       CI   R1,14
+       JLT  PA8
+PA15   MOV  @IX_(R8),R1
+       S    @IX_(R9),R1
+       MOV  @IY_(R8),R2
+       S    @IY_(R9),R2
+* along = dx*ux + dy*uy, across = |dx*uy - dy*ux|
+       CLR  R3
+       CLR  R4
+       MOV  R6,R6
+       JEQ  PA3
+       JLT  PA2
+       A    R1,R3
+       S    R2,R4
+       JMP  PA3
+PA2    S    R1,R3
+       A    R2,R4
+PA3    MOV  R7,R7
+       JEQ  PA5
+       JLT  PA4
+       A    R2,R3
+       A    R1,R4
+       JMP  PA5
+PA4    S    R2,R3
+       S    R1,R4
+PA5    ABS  R4
+       CI   R3,12
+       JLT  PA8                   behind him
+       CI   R3,300
+       JGT  PA8
+       MOV  @RO_(R9),R0           a goalie: only who really is that way, within about 50 degrees
+       CI   R0,10
+       JNE  PA7
+       MOV  R3,R0
+       SRA  R0,2
+       A    R3,R0
+       C    R4,R0
+       JGT  PA8
+PA7    EQU  $
+       SLA  R4,1                  score = 2 across + along / 2
+       SRL  R3,1
+       A    R3,R4
+       C    R4,@BEST
+       JHE  PA8
+       MOV  R4,@BEST
+       MOV  R8,@BESTP
+PA8    AI   R8,PSZ
+       DEC  R5
+       JNE  PA1
+       MOV  @BESTP,R8
+       JEQ  PA20
+       BL   @PASSTO
+       .leave
+PA20   MOV  @T2,R1                nobody there: dump it that way
+       MOV  @RO_(R9),R0           a goalie not along his goal line, but up the boards
+       CI   R0,10
+       JNE  PA21
+       MOV  @TM_(R9),R4
+       MOV  *R4,R0                0 = up the ice is up
+       CI   R1,2*2
+       JNE  PA22
+       DECT R1                    right: 1 or 3
+       MOV  R0,R0
+       JEQ  PA21
+       AI   R1,4
+       JMP  PA21
+PA22   CI   R1,6*2
+       JNE  PA21
+       INCT R1                    left: 7 or 5
+       MOV  R0,R0
+       JEQ  PA21
+       AI   R1,-4
+PA21   EQU  $
+       BL   @DUMPIT
+       .leave
+* R9 sends the puck away; R1 = way x 2
+DUMPIT .enter
+       CLR  @OWNER
+       MOV  R9,@LASTP
+       LI   R0,12
+       MOV  R0,@CO_(R9)
+       MOV  @SGX(R1),R3
+       SLA  R3,7
+       MOV  @SGY(R1),R4
+       SLA  R4,7
+       MOV  @PDUMP,R5
+       BL   @AIM
+       MOV  R3,@PVX
+       MOV  R4,@PVY
+       LI   R0,SNPASS
+       BL   @PLAYS
+       .leave
+* R9 passes to R8
+PASSTO .enter
+       CLR  @OWNER
+       MOV  R9,@LASTP
+       LI   R0,12
+       MOV  R0,@CO_(R9)
+       CLR  @CO_(R8)
+       MOV  @TM_(R9),R4
+       MOV  R8,@RV_(R4)
+       MOV  @JOY_(R4),R0
+       JEQ  PT1
+       MOV  R8,@CT_(R4)
+PT1    MOV  @IX_(R8),R3
+       S    @PIPX,R3
+       MOV  @IY_(R8),R4
+       S    @PIPY,R4
+       MOV  R3,R1                 lead him: updates to get there x his speed
+       ABS  R1
+       MOV  R4,R2
+       ABS  R2
+       C    R1,R2
+       JHE  $+4
+       MOV  R2,R1
+       MOV  R1,R0
+       MPY  @PLEAD,R0
+       SRL  R1,5
+       C    R1,@PLCAP
+       JLE  $+6
+       MOV  @PLCAP,R1
+       MOV  @VX_(R8),R5
+       ABS  R5
+       MPY  R1,R5
+       SRL  R6,6
+       MOV  @VX_(R8),R0
+       JLT  PT2
+       A    R6,R3
+       JMP  PT3
+PT2    S    R6,R3
+PT3    MOV  @VY_(R8),R5
+       ABS  R5
+       MPY  R1,R5
+       SRL  R6,6
+       MOV  @VY_(R8),R0
+       JLT  PT4
+       A    R6,R4
+       JMP  PT5
+PT4    S    R6,R4
+PT5    MOV  @PPASS,R5
+       BL   @AIM
+       MOV  R3,@PVX
+       MOV  R4,@PVY
+       LI   R0,SNPASS
+       BL   @PLAYS
+       .leave
+* ------------------------------------------------ goalies
+* R9 = goalie; slides to where he should be
+GOALIE .enter
+       MOV  @TM_(R9),R4
+       LI   R7,415                his goal line: the one the others attack
+       MOV  *R4,R0
+       JEQ  $+6
+       LI   R7,64
+       LI   R3,128
+       C    R9,@OWNER
+       JEQ  GK20
+       MOV  @SHOTT,R0
+       JEQ  GK3
+       C    R0,R4
+       JEQ  GK3
+       MOV  @REACT,R0             a shot at him
+       JEQ  GK1
+       DEC  @REACT
+       MOV  @IX_(R9),R3
+       JMP  GK20
+GK1    MOV  @PVY,R1
+       ABS  R1
+       C    R1,@PCROSS
+       JL   GK3
+       MOV  @PIPY,R2              x where it will cross
+       S    @IY_(R9),R2
+       ABS  R2
+       MOV  @PVX,R5
+       ABS  R5
+       MPY  R2,R5
+       DIV  R1,R5
+       JNO  $+4
+       CLR  R5
+       MOV  @PVX,R0
+       JGT  $+4
+       NEG  R5
+       MOV  @PIPX,R3
+       A    R5,R3
+       JMP  GK10
+GK3    MOV  @PIPY,R1              on the line from the puck to the goal
+       S    R7,R1
+       MOV  *R4,R0
+       JNE  $+4
+       NEG  R1
+       CI   R1,4
+       JGT  GK5
+       LI   R3,116                puck behind the line: hug that post
+       MOV  @PIPX,R0
+       CI   R0,128
+       JLT  GK20
+       LI   R3,140
+       JMP  GK20
+GK5    AI   R1,14
+       MOV  @PIPX,R5
+       AI   R5,-128
+       MOV  R5,R0
+       ABS  R5
+       LI   R2,16
+       MPY  R2,R5
+       DIV  R1,R5
+       MOV  R0,R0
+       JGT  $+4
+       NEG  R5
+       LI   R3,128
+       A    R5,R3
+GK10   CI   R3,112
+       JGT  $+6
+       LI   R3,112
+       CI   R3,144
+       JLT  $+6
+       LI   R3,144
+* slide
+GK20   MOV  R3,R6
+       S    @IX_(R9),R6           way to go
+       SLA  R3,6
+       S    *R9,R3
+       MOV  @GS_(R4),R2
+       MOV  R3,R1
+       ABS  R1
+       C    R1,R2
+       JLE  GK22
+       MOV  R3,R3
+       JGT  GK21
+       NEG  R2
+GK21   MOV  R2,R3
+GK22   A    R3,*R9
+       MOV  *R9,R1
+       SRL  R1,6
+       MOV  R1,@IX_(R9)
+* picture: stretched when a shot is near and wide of him
+       LI   R5,GPOSE
+       CI   R4,TMA
+       JEQ  $+6
+       LI   R5,GPOSE+4
+       MOV  @2(R5),R0
+       JEQ  GK23
+       DEC  @2(R5)
+       JMP  GK29
+GK23   CLR  *R5
+       MOV  @SHOTT,R0
+       JEQ  GK29
+       C    R0,R4
+       JEQ  GK29
+       MOV  @REACT,R0
+       JNE  GK29
+       MOV  @PIPY,R1
+       S    @IY_(R9),R1
+       ABS  R1
+       CI   R1,56
+       JH   GK29
+       LI   R0,8
+       MOV  R6,R6
+       JGT  GK24
+       LI   R0,16
+       NEG  R6
+GK24   CI   R6,3
+       JL   GK29
+       MOV  R0,*R5
+       MOV  @PSTR,@2(R5)
+GK29   .leave
+* goalie R9 of team R4 has it: a person passes for him, so his ring goes there; uses R0 R1
+GKRING MOV  @JOY_(R4),R0
+       JEQ  GKR9
+       CLR  @GKPRS
+       LI   R0,GKTIME
+       MOV  R0,@GHOLD
+       MOV  @CT_(R4),R1
+       LI   R0,8
+       MOV  R0,@MD_(R1)
+       MOV  R9,@CT_(R4)
+GKR9   RT
+* does a goalie stop the loose puck?  (R0 R1 = its place)
+SAVES  .enter
+       LI   R9,PL+200
+SV1    MOV  @CO_(R9),R0
+       JNE  SV9
+       MOV  @PIPY,R1
+       S    @IY_(R9),R1
+       ABS  R1
+       CI   R1,7
+       JHE  SV9
+       MOV  @PIPX,R1
+       S    @IX_(R9),R1
+       LI   R5,GPOSE
+       MOV  @TM_(R9),R4
+       CI   R4,TMA
+       JEQ  $+6
+       LI   R5,GPOSE+4
+       LI   R2,6                  reach to the left and right
+       LI   R3,6
+       MOV  *R5,R0
+       JEQ  SV3
+       CI   R0,8
+       JEQ  SV2
+       LI   R2,9
+       JMP  SV3
+SV2    LI   R3,9
+SV3    MOV  R1,R1
+       JLT  SV4
+       C    R1,R3
+       JH   SV9
+       JMP  SV5
+SV4    ABS  R1
+       C    R1,R2
+       JH   SV9
+* stopped
+SV5    MOV  @TM_(R9),R4
+       MOV  @SHOTT,R2
+       JEQ  SV6
+       C    R2,R4
+       JEQ  SV6
+       INC  @SH_(R2)
+       LI   R0,36
+       MOV  R0,@EXCITE
+SV6    CLR  @SHOTT
+       CLR  @TMA+RV_
+       CLR  @TMB+RV_
+       LI   R0,SNSAVE
+       BL   @PLAYS
+       BL   @RANDOM
+       CI   R0,>9000
+       JHE  SV7
+       MOV  R9,@OWNER             held
+       MOV  @LASTP,@PREVP
+       MOV  R9,@LASTP
+       LI   R0,30
+       MOV  R0,@GHOLD
+       MOV  @TM_(R9),R4
+       BL   @GKRING
+       LI   R0,4                  he faces up the ice
+       MOV  *R4,R1
+       JNE  $+4
+       CLR  R0
+       MOV  R0,@DIR_(R9)
+       JMP  SVX
+SV7    LI   R1,10                 rebound
+       MOV  R1,@CO_(R9)
+       MOV  R9,@LASTP
+       MOV  R0,R5
+       MOV  R0,R1
+       SLA  R1,8
+       SRA  R1,7
+       BL   @SCALE
+       MOV  R1,@PVX
+       MOV  R5,R1
+       SRL  R1,8
+       ANDI R1,127
+       AI   R1,70
+       BL   @SCALE
+       MOV  R1,R0
+       MOV  @TM_(R9),R4
+       MOV  *R4,R1                top goal: away is down
+       JNE  $+4
+       NEG  R0
+       MOV  R0,@PVY
+       JMP  SVX
+SV9    AI   R9,240
+       CI   R9,PLEND
+       JHE  SVX
+       B    @SV1
+SVX    .leave

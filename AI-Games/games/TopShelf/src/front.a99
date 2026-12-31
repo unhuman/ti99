@@ -1,0 +1,777 @@
+* front.a99 -- title, team choice, scores between periods.  Every cell of these screens has its own tile.
+MAIN   LWPI WS
+       CLR  R12
+       LI   R10,STACK
+       LI   R15,VDPWD
+       LI   R0,FCOPYS
+       LI   R1,FCOPY
+       LI   R2,11
+MN1    MOV  *R0+,*R1+
+       DEC  R2
+       JNE  MN1
+       LI   R0,RCOPYS
+       LI   R1,RCOPY
+       LI   R2,19
+MNR    MOV  *R0+,*R1+
+       DEC  R2
+       JNE  MNR
+       LI   R0,>5A31
+       MOV  R0,@SEED
+       LI   R0,1                  medium at power-on
+       MOV  R0,@LEVEL
+       MOV  R0,@SPD               college
+       LI   R0,2                  3 minutes
+       MOV  R0,@PLEN
+       LI   R0,26                 Toronto, Montreal
+       MOV  R0,@TEAMA
+       LI   R0,15
+       MOV  R0,@TEAMB
+       BL   @QUIET
+       BL   @VINIT
+MN2    BL   @TITLE
+       MOV  @DEMO,R0
+       JNE  MN3
+       BL   @CHOOSE
+       MOV  @QUITF,R0
+       JNE  MN2
+MN3    BL   @MATCH
+       JMP  MN2
+*
+VINIT  .enter
+       LI   R0,>8002
+       BL   @VREG
+       LI   R0,>8182              16K, blank, no interrupt yet, 16 x 16 sprites
+       BL   @VREG
+       LI   R0,>83FF
+       BL   @VREG
+       LI   R0,>8403
+       BL   @VREG
+       LI   R0,>8607
+       BL   @VREG
+       LI   R0,>8701
+       BL   @VREG
+       LI   R0,>600C              sprites
+       MOV  R0,*R0
+       LI   R0,>3800
+       LI   R1,DSPR
+       LI   R2,2048
+       BL   @VCOPY
+       .leave
+* display off, names A = 0-255 three times, no sprites, everything black on white
+BLANK  .enter
+       CLR  @READY
+       CLR  @SATX
+       LI   R0,>81A2              off; the interrupt line stays on for the frame count
+       BL   @VREG
+       LI   R0,>8206
+       BL   @VREG
+       LI   R0,>8536
+       BL   @VREG
+       LI   R0,>8701
+       BL   @VREG
+       CLR  @BACKB
+       CLR  @FLASHB
+       LI   R0,>1800
+       BL   @VWA
+       CLR  R1
+       LI   R2,768
+BL1    MOVB R1,*R15
+       AI   R1,>0100
+       DEC  R2
+       JNE  BL1
+       LI   R0,>1B00
+       LI   R1,>D000
+       LI   R2,1
+       BL   @VFILL
+       CLR  R0
+       CLR  R1
+       LI   R2,6144
+       BL   @VFILL
+       LI   R0,>2000
+       LI   R1,>1F00
+       LI   R2,6144
+       BL   @VFILL
+       .leave
+SHOWIT .enter
+       BL   @WAITF
+       LI   R0,>81E2
+       BL   @VREG
+       .leave
+* unpack: R1 = source, R0 = VRAM; >01-7F that many bytes, >80 + n = n times the next, 0 = end
+UNPACK .enter
+       BL   @VWA
+UN1    MOVB *R1+,R2
+       JEQ  UN9
+       JLT  UN3
+       SRL  R2,8
+UN2    MOVB *R1+,*R15
+       DEC  R2
+       JNE  UN2
+       JMP  UN1
+UN3    SRL  R2,8
+       AI   R2,-128
+       MOVB *R1+,R3
+UN4    MOVB R3,*R15
+       DEC  R2
+       JNE  UN4
+       JMP  UN1
+UN9    .leave
+* text: R0 = cell (line x 32 + column), R1 = text ending in 0, R3 = colours (high byte); uses R0-R8
+PRINT  .enter
+       LI   R2,>600C
+       MOV  R2,*R2
+       MOV  R0,R7
+       SLA  R7,3
+       MOV  R1,R6
+PN1    MOVB *R6+,R4
+       JEQ  PN9
+       SRL  R4,8
+       AI   R4,-32
+       SLA  R4,3
+       AI   R4,DFONT
+       MOV  R7,R0
+       BL   @VWA
+       LI   R5,8
+PN2    MOVB *R4+,*R15
+       DEC  R5
+       JNE  PN2
+       MOV  R7,R0
+       AI   R0,>2000
+       BL   @VWA
+       LI   R5,8
+PN3    MOVB R3,*R15
+       DEC  R5
+       JNE  PN3
+       AI   R7,8
+       JMP  PN1
+PN9    .leave
+* a list of texts: DATA cell, colours, text ... -1
+PRLIST .enter
+PL1    MOV  *R8+,R0
+       JLT  PL9
+       MOV  *R8+,R3
+       MOV  *R8+,R1
+       BL   @PRINT
+       JMP  PL1
+PL9    .leave
+* ------------------------------------------------ title
+TITLE  .enter
+TI0    CLR  @DEMO
+       CLR  @QUITF
+       BL   @QUIET
+       BL   @BLANK
+       LI   R0,BTPAT*2+>6000
+       MOV  R0,*R0
+       CLR  R0
+       LI   R1,DTPAT
+       BL   @UNPACK
+       LI   R0,BTCOL*2+>6000
+       MOV  R0,*R0
+       LI   R0,>2000
+       LI   R1,DTCOL
+       BL   @UNPACK
+       LI   R8,TILIST
+       BL   @PRLIST
+       BL   @SHOWLV
+       BL   @SHOWIT
+       LI   R0,SNTUNE
+       BL   @PLAYS
+       CLR  @IDLE
+TI1    BL   @WAITF
+       BL   @SNDTIC
+       BL   @INPUT
+       BL   @RANDOM
+       BL   @IKEY
+       JEQ  TI11
+       BL   @HELP
+       B    @TI0
+TI11   MOV  @KEYN,R1
+       JEQ  TI2
+       CI   R1,6
+       JH   TI2
+       DEC  R1
+       CI   R1,3
+       JL   TI5
+       AI   R1,-3
+       JMP  TI8
+TI2    MOV  @JSA+JE_,R0
+       SOC  @JSB+JE_,R0
+       JNE  TI9
+       MOV  @JSA+JD_,R0           left and right step, once a push
+       C    R0,@CODE
+       JEQ  TI6
+       MOV  R0,@CODE
+       MOV  @LEVEL,R1
+       CI   R0,2
+       JNE  TI3
+       INC  R1
+       JMP  TI4
+TI3    CI   R0,6
+       JEQ  TI33
+       MOV  @SPD,R1               up is faster, down is slower
+       MOV  R0,R0
+       JNE  TI7
+       INC  R1
+       JMP  TI77
+TI7    CI   R0,4
+       JNE  TI6
+       DEC  R1
+TI77   CI   R1,2
+       JH   TI6
+TI8    MOV  R1,@SPD
+       JMP  TI55
+TI33   EQU  $
+       DEC  R1
+TI4    CI   R1,2
+       JH   TI6
+TI5    MOV  R1,@LEVEL
+TI55   CLR  @IDLE
+       BL   @SHOWLV
+       LI   R0,SNCLIK
+       BL   @PLAYS
+TI6    INC  @IDLE
+       MOV  @IDLE,R0
+       CI   R0,840                28 seconds: show a game
+       JL   TI1
+       SETO @DEMO
+       BL   @RANDOM
+       SRL  R0,11
+       MOV  R0,@TEAMB
+       BL   @RANDOM
+       SRL  R0,12
+       INC  R0
+       A    @TEAMB,R0
+       ANDI R0,31
+       MOV  R0,@TEAMA
+TI9    BL   @QUIET
+       .leave
+SHOWLV .enter
+       CLR  R8
+SL1    LI   R3,>8F00              coloured brackets round the pick, blanks round the others
+       LI   R1,TLB
+       MOV  R8,R0
+       SRL  R0,2                  0-2 level, 3-5 speed
+       MOV  @LEVEL,R2
+       CI   R0,3
+       JL   $+10
+       MOV  @SPD,R2
+       AI   R2,3
+       C    R0,R2
+       JEQ  $+6
+       LI   R1,TBL
+       MOV  R8,R0
+       ANDI R0,2
+       JEQ  $+4
+       INCT R1
+       MOV  @LVCELL(R8),R0
+       BL   @PRINT
+       INCT R8
+       CI   R8,24
+       JL   SL1
+       .leave
+LVCELL DATA 20*32+2,20*32+9,20*32+11,20*32+20,20*32+22,20*32+29
+       DATA 21*32+2,21*32+10,21*32+11,21*32+21,21*32+22,21*32+28
+TLB    BYTE 91,0,93,0
+TBL    BYTE 32,0,32,0
+TILIST DATA 7*32+10,>F100,TX1
+       DATA 20*32+3,>1F00,TX2,20*32+12,>1F00,TX3,20*32+23,>1F00,TX4
+       DATA 21*32+3,>1F00,TX7,21*32+12,>1F00,TX8,21*32+23,>1F00,TX9
+       DATA 22*32+1,>4F00,TX5,22*32+17,>6F00,TX10,22*32+19,>1F00,TX11,23*32+6,>1F00,TX6,-1
+TX1    TEXT 'H O C K E Y'
+       BYTE 0
+TX2    TEXT '1 EASY'
+       BYTE 0
+TX3    TEXT '2 MEDIUM'
+       BYTE 0
+TX4    TEXT '3 HARD'
+       BYTE 0
+TX7    TEXT '4 MITES'
+       BYTE 0
+TX8    TEXT '5 COLLEGE'
+       BYTE 0
+TX9    TEXT '6 PRO'
+       BYTE 0
+TX5    TEXT '2026 UNHUMAN'
+       BYTE 0
+TX10   TEXT 'I'
+       BYTE 0
+TX11   TEXT 'INSTRUCTIONS'
+       BYTE 0
+TX6    TEXT 'PRESS FIRE TO START'
+       BYTE 0
+       EVEN
+* ------------------------------------------------ teams
+CHOOSE .enter
+       CLR  @PLAY2
+       CLR  @EARLY0               ready 1, ready 2
+       CLR  @EARLY1
+       CLR  @QUITF
+       C    @TEAMA,@TEAMB
+       JNE  CO0
+       MOV  @TEAMB,R0
+       INC  R0
+       ANDI R0,31
+       MOV  R0,@TEAMB
+CO0    BL   @BLANK
+       LI   R8,COLIST
+       BL   @PRLIST
+       BL   @SHOWA
+       BL   @SHOWB
+       BL   @SHOWPL
+       BL   @SHOWIT
+CO1    BL   @WAITF
+       BL   @SNDTIC
+       BL   @INPUT
+       BL   @RANDOM
+       MOV  @KEYN,R0
+       CI   R0,9
+       JNE  CO2
+       SETO @QUITF
+       B    @CO99
+* player 2 joins with his button
+CO2    MOV  @PLAY2,R0
+       JNE  CO3
+       MOV  @JSB+JE_,R0
+       JEQ  CO3
+       MOV  @EARLY0,R0            not while player 1 is choosing the computer's team
+       SETO @PLAY2
+       BL   @SHOWB
+       CLR  @JSB+JE_
+* sticks: new pushes only
+CO3    LI   R6,JSA
+       LI   R7,CODE
+       BL   @STEPS                R0 = -1 0 1 sideways, R1 = -1 0 1 down
+       MOV  R1,R1
+       JEQ  CO5
+       MOV  @PLEN,R2
+       A    R1,R2
+       A    R1,R2
+       CI   R2,4
+       JH   CO5
+       MOV  R2,@PLEN
+       BL   @SHOWPL
+       JMP  CO7
+CO5    MOV  R0,R0
+       JEQ  CO7
+       MOV  @EARLY0,R1
+       JNE  CO6
+       LI   R3,TEAMA
+       LI   R4,TEAMB
+       BL   @NEXTTM
+       BL   @SHOWA
+       BL   @SHOWB                his colour may have to change
+       JMP  CO7
+CO6    MOV  @PLAY2,R1             ready: he picks the computer's
+       JNE  CO7
+       LI   R3,TEAMB
+       LI   R4,TEAMA
+       BL   @NEXTTM
+       BL   @SHOWB
+CO7    MOV  @PLAY2,R0
+       JEQ  CO8
+       LI   R6,JSB
+       LI   R7,PRTC
+       BL   @STEPS
+       MOV  R0,R0
+       JEQ  CO8
+       MOV  @EARLY1,R1
+       JNE  CO8
+       LI   R3,TEAMB
+       LI   R4,TEAMA
+       BL   @NEXTTM
+       BL   @SHOWB
+CO8    MOV  @JSA+JE_,R0
+       JEQ  CO10
+       LI   R0,SNPASS
+       BL   @PLAYS
+       MOV  @EARLY0,R0
+       JEQ  CO9
+       MOV  @PLAY2,R0
+       JNE  CO10
+       SETO @EARLY1
+       JMP  CO10
+CO9    SETO @EARLY0
+       BL   @SHOWA
+CO10   MOV  @PLAY2,R0
+       JEQ  CO11
+       MOV  @JSB+JE_,R0
+       JEQ  CO11
+       SETO @EARLY1
+       LI   R0,SNPASS
+       BL   @PLAYS
+       BL   @SHOWB
+CO11   MOV  @EARLY0,R0
+       JEQ  CO12
+       MOV  @EARLY1,R0
+       JNE  CO99
+CO12   B    @CO1
+CO99   .leave
+* R6 = stick, R7 = its last direction -> R0 sideways, R1 down
+STEPS  CLR  R0
+       CLR  R1
+       MOV  *R6,R2
+       C    R2,*R7
+       JNE  SX2
+       CI   R2,2                  held sideways: on by itself, there are 32 teams
+       JEQ  SX3
+       CI   R2,6
+       JNE  SX9
+SX3    INC  @HOLDT
+       MOV  @HOLDT,R3
+       CI   R3,25
+       JL   SX9
+       LI   R3,20
+       MOV  R3,@HOLDT
+       JMP  SX1
+SX2    MOV  R2,*R7
+       CLR  @HOLDT
+SX1    CI   R2,2
+       JNE  $+6
+       LI   R0,1
+       CI   R2,6
+       JNE  $+4
+       SETO R0
+       CI   R2,4
+       JNE  $+6
+       LI   R1,1
+       MOV  R2,R2
+       JNE  SX9
+       SETO R1
+SX9    RT
+* step *R3 by R0, past the team in *R4
+NEXTTM MOV  *R3,R2
+NX1    A    R0,R2
+       ANDI R2,31
+       C    R2,*R4
+       JEQ  NX1
+       MOV  R2,*R3
+       RT
+SHOWA  .enter
+       LI   R9,2                  column
+       LI   R1,TWHO1
+       MOV  @EARLY0,R0
+       JEQ  $+6
+       LI   R1,TREADY
+       MOV  @TEAMA,R8
+       BL   @SHOWT
+       .leave
+SHOWB  .enter
+       LI   R9,18
+       LI   R1,TWHO3
+       MOV  @PLAY2,R0
+       JEQ  SB1
+       LI   R1,TWHO2
+       MOV  @EARLY1,R0
+       JEQ  SB1
+       LI   R1,TREADY
+SB1    MOV  @TEAMB,R8
+       BL   @SHOWT
+       .leave
+SHOWPL .enter
+       MOV  @PLEN,R1
+       MOV  @PLENS(R1),R1
+       LI   R2,HUDM
+       BL   @PUTTIM
+       CLR  R0
+       MOVB R0,*R2
+       LI   R0,17*32+18
+       LI   R1,HUDM
+       LI   R3,>1F00
+       BL   @PRINT
+       .leave
+* R9 = column, R1 = heading, R8 = team
+SHOWT  .enter
+       DECT R10
+       MOV  R8,*R10
+       LI   R0,5*32
+       A    R9,R0
+       LI   R3,>6F00
+       BL   @PRINT
+       MOV  *R10+,R8
+       SLA  R8,5
+       AI   R8,TEAMS
+       MOV  R8,@T1
+       MOV  R8,R1                 name, in its colour
+       INCT R1
+       LI   R2,HUDM
+       LI   R3,12
+SH1    MOVB *R1+,*R2+
+       DEC  R3
+       JNE  SH1
+       CLR  R0
+       MOVB R0,*R2
+       MOV  @16(R8),R3
+       CI   R9,18                 the right hand team: the colour it will wear
+       JNE  SHTC
+       BL   @ROADC
+       MOV  R1,R3
+SHTC   SLA  R3,12
+       AI   R3,>0F00
+       MOV  R3,@T2
+       LI   R0,7*32
+       A    R9,R0
+       LI   R1,HUDM
+       BL   @PRINT
+       CLR  @T3
+SH2    MOV  @T3,R4                ratings as bars
+       A    @T1,R4
+       MOV  @18(R4),R5
+       LI   R2,HUDM
+       LI   R6,5
+SH3    LI   R0,>2A00
+       C    R6,R5
+       JLE  $+6
+       LI   R0,>2000
+       MOVB R0,@4(R2)
+       DEC  R2
+       DEC  R6
+       JNE  SH3
+       CLR  R0
+       MOVB R0,@HUDM+5
+       MOV  @T3,R0
+       SLA  R0,5
+       AI   R0,9*32+7
+       A    R9,R0
+       LI   R1,HUDM
+       MOV  @T2,R3
+       BL   @PRINT
+       INCT @T3
+       MOV  @T3,R0
+       CI   R0,8
+       JL   SH2
+       .leave
+COLIST DATA 2*32+8,>1F00,TC1
+       DATA 9*32+2,>1F00,TC2,11*32+2,>1F00,TC3,13*32+2,>1F00,TC4,15*32+2,>1F00,TC5
+       DATA 9*32+18,>1F00,TC2,11*32+18,>1F00,TC3,13*32+18,>1F00,TC4,15*32+18,>1F00,TC5
+       DATA 17*32+10,>1F00,TC6
+       DATA 19*32+0,>4F00,TC7,20*32+0,>4F00,TC8,21*32+0,>4F00,TC9
+       DATA 23*32+3,>4F00,TC10,-1
+TC1    TEXT 'CHOOSE THE TEAMS'
+       BYTE 0
+TC2    TEXT 'SPEED'
+       BYTE 0
+TC3    TEXT 'SHOT'
+       BYTE 0
+TC4    TEXT 'CHECK'
+       BYTE 0
+TC5    TEXT 'GOALIE'
+       BYTE 0
+TC6    TEXT 'PERIOD'
+       BYTE 0
+TC7    TEXT ' LEFT RIGHT TEAM  UP DOWN TIME'
+       BYTE 0
+TC8    TEXT ' TAP FIRE PASS  HOLD FIRE SHOOT'
+       BYTE 0
+TC9    TEXT ' NO PUCK  FIRE CHECKS, SWITCHES'
+       BYTE 0
+TC10   TEXT 'JOYSTICK 2 FIRE  JOINS IN'
+       BYTE 0
+TWHO1  TEXT 'PLAYER 1'
+       BYTE 0
+TWHO2  TEXT 'PLAYER 2'
+       BYTE 0
+TWHO3  TEXT 'COMPUTER'
+       BYTE 0
+TREADY TEXT 'READY   '
+       BYTE 0
+       EVEN
+* ------------------------------------------------ between periods (PERIOD 1-4) and at the end (PERIOD < 0)
+BREAK  .enter
+       CLR  @INGAME
+       BL   @QUIET
+       BL   @BLANK
+       LI   R1,TB1
+       MOV  @PERIOD,R2
+       JLT  BK1
+       LI   R1,TB2
+       CI   R2,1
+       JEQ  BK1
+       LI   R1,TB3
+       CI   R2,2
+       JEQ  BK1
+       LI   R1,TB4
+BK1    LI   R0,3*32+6
+       LI   R3,>6F00
+       BL   @PRINT
+       LI   R8,BKLIST
+       BL   @PRLIST
+       MOV  @LEVEL,R1             the level played
+       SLA  R1,1
+       MOV  @LVNAME(R1),R1
+       LI   R0,16*32+13
+       LI   R3,>1F00
+       BL   @PRINT
+       MOV  @SPD,R1
+       SLA  R1,1
+       MOV  @SPNAME(R1),R1
+       LI   R0,18*32+13
+       LI   R3,>1F00
+       BL   @PRINT
+       LI   R4,TMA
+       LI   R9,12
+       BL   @BKTEAM
+       LI   R4,TMB
+       LI   R9,21
+       BL   @BKTEAM
+       BL   @SHOWIT
+       CLR  @IDLE
+       MOV  @PERIOD,R0
+       JGT  BK15
+       LI   R0,SNTUNE
+       BL   @PLAYS
+       JMP  BK2
+BK15   BL   @SONG                 the organ
+BK2    BL   @WAITF
+       BL   @SNDTIC
+       BL   @INPUT
+       INC  @IDLE
+       MOV  @KEYN,R0
+       CI   R0,9
+       JNE  BK3
+       SETO @QUITF
+       JMP  BK9
+BK3    MOV  @JSA+JE_,R0
+       SOC  @JSB+JE_,R0
+       JEQ  BK2
+       MOV  @IDLE,R0
+       CI   R0,20                 not in the first moment
+       JL   BK2
+BK9    BL   @QUIET                the song ends with the break
+       .leave
+* R4 = team, R9 = column
+BKTEAM .enter
+       MOV  R4,@T1
+       LI   R2,HUDM
+       BL   @ABBR
+       CLR  R0
+       MOVB R0,*R2
+       MOV  @COL_(R4),R3
+       SLA  R3,12
+       AI   R3,>0F00
+       MOV  R3,@T2
+       LI   R0,7*32
+       A    R9,R0
+       LI   R1,HUDM
+       BL   @PRINT
+       CLR  @T3
+BK5    MOV  @T1,R4
+       A    @T3,R4
+       MOV  @SC_(R4),R1
+       LI   R2,HUDM+1
+       BL   @PUT2
+       LI   R0,>2000
+       MOVB R0,@HUDM
+       CLR  R0
+       MOVB R0,*R2
+       MOV  @T3,R0
+       SLA  R0,5
+       AI   R0,10*32
+       A    R9,R0
+       LI   R1,HUDM
+       LI   R3,>1F00
+       BL   @PRINT
+       INCT @T3
+       MOV  @T3,R0
+       CI   R0,6
+       JL   BK5
+       .leave
+LVNAME DATA TX2+2,TX3+2,TX4+2
+SPNAME DATA TX7+2,TX8+2,TX9+2
+BKLIST DATA 10*32+4,>1F00,TB5,12*32+4,>1F00,TB6,14*32+4,>1F00,TB7,16*32+4,>1F00,TB9,18*32+4,>1F00,TC2,20*32+7,>4F00,TB8,-1
+TB1    TEXT '    FINAL SCORE     '
+       BYTE 0
+TB2    TEXT 'END OF FIRST PERIOD '
+       BYTE 0
+TB3    TEXT 'END OF SECOND PERIOD'
+       BYTE 0
+TB4    TEXT 'TIED - SUDDEN DEATH '
+       BYTE 0
+TB9    TEXT 'LEVEL'
+       BYTE 0
+TB5    TEXT 'GOALS'
+       BYTE 0
+TB6    TEXT 'SHOTS'
+       BYTE 0
+TB7    TEXT 'CHECKS'
+       BYTE 0
+TB8    TEXT 'FIRE TO CONTINUE'
+       BYTE 0
+       EVEN
+* ------------------------------------------------ the rink's tiles, both name tables
+RINKUP .enter
+       BL   @BLANK
+       LI   R0,BTILES*2+>6000
+       MOV  R0,*R0
+       LI   R4,RTILES
+       LI   R5,NTILES
+RU1    MOVB *R4+,R6               number
+       SRL  R6,8
+       SLA  R6,3
+       MOVB *R4+,R7               thirds
+RU2    SRL  R7,1
+       MOV  R7,R8
+       ANDI R8,>0080
+       JEQ  RU3
+       MOV  R6,R0
+       BL   @VWA
+       MOV  R4,R1
+       LI   R2,1
+       BL   @FCOPY
+       MOV  R6,R0
+       AI   R0,>2000
+       BL   @VWA
+       LI   R2,1
+       BL   @FCOPY
+RU3    AI   R6,2048
+       CI   R6,6144
+       JL   RU2
+       AI   R4,16
+       DEC  R5
+       JNE  RU1
+* top line: black, 28 cells for the scoreboard
+       LI   R0,>1800
+       BL   @TOPLIN
+       LI   R0,>1C00
+       BL   @TOPLIN
+       CLR  R0
+       CLR  R1
+       LI   R2,NHUD*8
+       BL   @VFILL
+       LI   R0,>2000
+       LI   R1,>F100
+       LI   R2,NHUD*8
+       BL   @VFILL
+       LI   R0,HUDO
+       LI   R1,>2020
+RU5    MOV  R1,*R0+
+       CI   R0,HUDO+28
+       JL   RU5
+       CLR  @HUDSIG
+       LI   R0,ROWS
+RU6    SETO *R0+
+       CI   R0,ROWS+64
+       JL   RU6
+       CLR  @FRAMES
+       BL   @PICT                 made twice: both tables are good before it shows
+       BL   @PICT
+       BL   @SHOWN
+       LI   R0,>81E2
+       BL   @VREG
+       .leave
+TOPLIN .enter
+       BL   @VWA
+       LI   R1,BLKT*256
+       MOVB R1,*R15
+       NOP
+       MOVB R1,*R15
+       CLR  R1
+       LI   R2,NHUD
+TP1    MOVB R1,*R15
+       AI   R1,>0100
+       DEC  R2
+       JNE  TP1
+       LI   R1,BLKT*256
+       MOVB R1,*R15
+       NOP
+       MOVB R1,*R15
+       .leave

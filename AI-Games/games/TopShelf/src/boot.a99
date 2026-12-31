@@ -1,0 +1,36 @@
+* boot.a99 -- bank 0: copies the program from banks 1-3 to >A000 and starts it.
+* The first 48 bytes stand at the head of every bank, so any bank may be up at power-on.
+       AORG >6000
+       BYTE >AA,>01,>01,>00
+       DATA 0,PROG,0,0,0,0
+PROG   DATA 0,START
+       BYTE 16
+       TEXT 'TOP SHELF HOCKEY'
+       EVEN
+START  LI   R0,>6000
+       MOV  R0,*R0
+       LIMI 0
+       LWPI >8300
+       LI   R0,CPY
+       LI   R1,>8320
+B1     MOV  *R0+,*R1+
+       CI   R0,CPYE
+       JL   B1
+       LI   R0,>2000
+B2     CLR  *R0+
+       CI   R0,>4000
+       JL   B2
+       B    @>8320
+CPY    LI   R1,>A000
+       LI   R2,>6002
+C1     MOV  R2,*R2
+       LI   R3,>6030
+C2     MOV  *R3+,*R1+
+       CI   R3,>8000
+       JL   C2
+       INCT R2
+       CI   R2,>6008
+       JL   C1
+       B    @>A000
+CPYE   EQU  $
+       END

@@ -1,0 +1,204 @@
+* penalty.a99 -- rough play.  Like the tilt of a pinball table: every knockdown heats a team up, time cools it.
+* Over HOTWRN a person is warned, at HOTMAX the man who did it goes off and his team is one short.
+HOTMAX EQU  100
+HOTWRN EQU  60
+HITPTS EQU  26                    he had the puck, or it was loose
+HITBAD EQU  40                    he had nothing to do with it; less than HOTMAX-HOTWRN: a warning always comes first
+COOL   EQU  5                     one point less in so many updates
+BOXSEC EQU  30                    seconds of the clock
+* R6 knocked R7 down (OWNER still as it was); uses R0-R3
+HEAT   MOV  @TM_(R6),R1
+       MOV  @JOY_(R1),R0          a person answers only for the man he controls
+       JEQ  HE1
+       C    R6,@CT_(R1)
+       JNE  HE9
+HE1    LI   R2,HITPTS
+       MOV  @OWNER,R0
+       JEQ  HE2
+       C    R0,R7
+       JEQ  HE2
+       LI   R2,HITBAD
+HE2    A    R2,@HOT_(R1)
+       MOV  @HOT_(R1),R0
+       CI   R0,HOTMAX
+       JL   HE9
+       MOV  R6,@PENMAN
+HE9    RT
+* every update of play
+PENALS .enter
+       MOV  @PENMAN,R9
+       JNE  PE5
+       LI   R4,TMA
+PE1    MOV  @HOT_(R4),R0
+       JEQ  PE3
+       CI   R0,HOTWRN
+       JL   PE2
+       MOV  @JOY_(R4),R1          warn him, once
+       JEQ  PE2
+       MOV  @WRN_(R4),R1
+       JNE  PE2
+       SETO @WRN_(R4)
+       LI   R1,MWARN
+       LI   R0,50
+       BL   @MESSAG
+       LI   R0,SNPOST
+       BL   @PLAYS
+PE2    INC  @CLT_(R4)
+       MOV  @CLT_(R4),R0
+       CI   R0,COOL
+       JL   PE4
+       CLR  @CLT_(R4)
+       DEC  @HOT_(R4)
+       MOV  @HOT_(R4),R0
+       CI   R0,HOTWRN/2
+       JHE  PE4
+PE3    CLR  @WRN_(R4)
+PE4    AI   R4,TSZ
+       CI   R4,TMB
+       JEQ  PE1
+       JMP  PE9
+* off with him
+PE5    CLR  @PENMAN
+       MOV  @TM_(R9),R4
+       CLR  @HOT_(R4)
+       CLR  @WRN_(R4)
+       INC  @PEN_(R4)
+       CLR  @MSGT
+       LI   R0,64                 faceoff in his team's end, on the puck's side
+       MOV  @PIPX,R1
+       CI   R1,128
+       JL   $+6
+       LI   R0,192
+       MOV  R0,@FOX
+       LI   R0,360
+       MOV  *R4,R1
+       JEQ  $+6
+       LI   R0,120
+       MOV  R0,@FOY
+       CLR  @OWNER
+       CLR  @SHOTT
+       CLR  @TMA+OF_
+       CLR  @TMB+OF_
+       BL   @WHISTL
+       LI   R0,85
+       MOV  R0,@TIMER
+       LI   R1,MPEN
+       LI   R0,84
+       BL   @NAMMSG
+* the places left empty are the wings': his number changes places with theirs, centre and defence are always there
+       MOV  @TM_(R9),R4
+       MOV  @BA_(R4),R1
+       AI   R1,PSZ
+       MOV  R4,R2
+       AI   R2,BX1_
+       MOV  *R2,R0
+       JEQ  PE6
+       MOV  @2(R2),R0
+       JNE  PE6                   two are off already: the first one starts again
+       INCT R2
+       AI   R1,PSZ
+PE6    LI   R0,BOXSEC
+       MOV  R0,*R2
+       MOV  @NO_(R9),R0
+       MOV  @NO_(R1),@NO_(R9)
+       MOV  R0,@NO_(R1)
+PE9    .leave
+* R4 = team: its two wings off the ice, or back on it, as their times say; uses R0-R3
+BOXPUT MOV  @BA_(R4),R1
+       MOV  R4,R3
+       LI   R2,2
+BX1    AI   R1,PSZ
+       MOV  @BX1_(R3),R0
+       JEQ  BX2
+       LI   R0,GONE+>1000
+       MOV  R0,@DN_(R1)
+       JMP  BX3
+BX2    MOV  @DN_(R1),R0
+       CI   R0,GONE
+       JL   BX4
+       CLR  @DN_(R1)              back: over the boards at the red line
+       LI   R0,24*64
+       MOV  R0,*R1
+       LI   R0,240*64
+       MOV  R0,@PY_(R1)
+       LI   R0,24
+       MOV  R0,@IX_(R1)
+       LI   R0,240
+       MOV  R0,@IY_(R1)
+BX3    CLR  @VX_(R1)
+       CLR  @VY_(R1)
+       CLR  @CK_(R1)
+BX4    INCT R3
+       DEC  R2
+       JNE  BX1
+       RT
+* the last two seconds of a penalty: his bench smacks its sticks on the boards, four times a second; SMKT <> 0 (BOXTIC)
+SMACK  S    @FLASTN,@SMKT
+       JGT  SMK9
+       LI   R0,15
+       MOV  R0,@SMKT
+       LI   R0,SNSMAK
+       B    @PLAYS
+SMK9   RT
+* a second of the clock has gone
+BOXTIC .enter
+       CLR  R6                    a man has 1 or 2 left
+       LI   R4,TMA
+BT1    MOV  R4,R5
+       AI   R5,BX1_
+       MOV  *R5,R0
+       JEQ  BT2
+       DEC  *R5
+       JEQ  BT4
+       C    *R5,@TWO
+       JH   BT2
+       SETO R6
+BT2    MOV  @2(R5),R0
+       JEQ  BT5
+       DEC  @2(R5)
+       JEQ  BT4
+       C    @2(R5),@TWO
+       JH   BT5
+       SETO R6
+       JMP  BT5
+BT4    BL   @BOXPUT
+       LI   R0,SNTICK
+       BL   @PLAYS
+BT5    AI   R4,TSZ
+       CI   R4,TMB
+       JEQ  BT1
+       MOV  R6,R6
+       JNE  BT6
+       CLR  @SMKT
+       JMP  BT9
+BT6    MOV  @SMKT,R0
+       JNE  BT9
+       INC  @SMKT                 at once
+BT9    .leave
+TWO    DATA 2
+* R4 = team that let a goal in: the man with the least time left may come back
+BOXOUT CLR  @SMKT
+       MOV  R4,R5
+       AI   R5,BX1_
+       MOV  *R5,R0
+       JEQ  BO51
+       MOV  @2(R5),R1
+       JEQ  BO52
+       C    R0,R1
+       JLE  BO52
+BO51   CLR  @2(R5)
+       RT
+BO52   CLR  *R5
+       RT
+* R4 = team -> R0 = skaters on the ice as a letter in the high byte
+STRONG LI   R0,>3500
+       MOV  @BX1_(R4),R1
+       JEQ  $+6
+       AI   R0,->0100
+       MOV  @BX1_+2(R4),R1
+       JEQ  $+6
+       AI   R0,->0100
+       RT
+MPEN   TEXT ' PENALTY                    '
+MWARN  TEXT '    WARNING - TOO ROUGH     '
+DASH   BYTE 45,0
